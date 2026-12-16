@@ -12,6 +12,7 @@ import {
   MedicationStatus,
 } from "./medication-controls";
 import { SafetyCheck } from "./safety-check";
+import { DailySchedule } from "./daily-schedule";
 
 export const metadata: Metadata = { title: "Current medicines | Safeicine" };
 
@@ -52,6 +53,14 @@ export default async function MedicationsPage() {
         <p lang="hi" className="mt-1 text-sm text-muted-foreground">
           आप अभी कौन-सी दवाएँ ले रहे हैं?
         </p>
+        {list?.confirmedAt && list.takingCount > 0 && (
+          <a
+            href="#medicine-schedule"
+            className="mt-3 inline-block text-sm font-medium text-teal-800 underline underline-offset-4"
+          >
+            View daily schedule <span lang="hi">/ समय-सारणी देखें</span>
+          </a>
+        )}
       </header>
 
       {!list ? (
@@ -159,7 +168,11 @@ export default async function MedicationsPage() {
                 {list.manual.map((medicine) => {
                   const written = details(medicine.values);
                   return (
-                    <li key={medicine.id} className="p-4">
+                    <li
+                      key={medicine.id}
+                      id={`medicine-${medicine.id}`}
+                      className="scroll-mt-6 p-4"
+                    >
                       <p className="font-semibold">
                         {medicine.catalogName ?? medicine.values.name}
                       </p>
@@ -205,6 +218,7 @@ export default async function MedicationsPage() {
             confirmed={Boolean(list.confirmedAt)}
             takingCount={list.takingCount}
           />
+          <DailySchedule list={list} />
         </>
       )}
     </main>
