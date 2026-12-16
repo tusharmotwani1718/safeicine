@@ -1,0 +1,373 @@
+"use client";
+
+import { useRouter } from "next/navigation";
+import { useState, type FormEvent } from "react";
+import type {
+  DoseContext,
+  DoseFinding,
+  SafetyResults,
+} from "@/lib/safety/types";
+
+const unknownPatient: DoseContext = {
+  isAdult: null,
+  needsIndividualLimit: null,
+};
+
+const doseIssues: Record<NonNullable<DoseFinding["issue"]>, string> = {
+  applicability_unknown: "Confirm whether this adult label reference applies.",
+  outside_scope:
+    "The patient’s circumstances are outside the scope of this adult dose check.",
+  incomplete_list:
+    "The current list is incomplete, so the total may be missing medicines.",
+  uncertain_dose:
+    "A medicine lacks a verified oral tablet strength, quantity, or daily frequency the checker can use.",
+  repeated_product:
+    "Review repeated entries for the same product before adding their doses.",
+};
+
+const severityLabels = {
+  major: "Major",
+  moderate: "Moderate",
+  minor: "Minor",
+  unknown: "Severity unknown",
+};
+
+function optionalAnswer(value: string): boolean | null {
+  return value === "" ? null : value === "yes";
+}
+
+function answerValue(value: boolean | null) {
+  return value === null ? "" : value ? "yes" : "no";
+}
+
+function DoseAnswers({
+  patient,
+  setPatient,
+  disabled,
+}: {
+  patient: DoseContext;
+  setPatient: (patient: DoseContext) => void;
+  disabled: boolean;
+}) {
+  return (
+    <fieldset
+      disabled={disabled}
+      className="grid w-full gap-3 rounded-lg border p-3"
+    >
+      <legend className="px-1 text-sm font-semibold">
+        Adult dose reference
+      </legend>
+      <label className="grid gap-1 text-sm">
+        Is the patient aged 18 or older?
+        <select
+          value={answerValue(patient.isAdult)}
+          onChange={(event) =>
+            setPatient({
+              ...patient,
+              isAdult: optionalAnswer(event.target.value),
+            })
+          }
+          className="w-fit rounded-md border border-input bg-background p-2"
+        >
+          <option value="">Not sure</option>
+          <option value="yes">Yes</option>
+          <option value="no">No</option>
+        </select>
+      </label>
+      <label className="grid gap-1 text-sm">
+        Does the patient have liver or kidney problems, or has a clinician set a
+        lower paracetamol limit?
+        <select
+          value={answerValue(patient.needsIndividualLimit)}
+          onChange={(event) =>
+            setPatient({
+              ...patient,
+              needsIndividualLimit: optionalAnswer(event.target.value),
+            })
+          }
+          className="w-fit rounded-md border border-input bg-background p-2"
+        >
+          <option value="">Not sure</option>
+          <option value="yes">Yes</option>
+          <option value="no">No</option>
+        </select>
+      </label>
+    </fieldset>
+  );
+}
+
+function DoseResult({ dose }: { dose: DoseFinding }) {
+  const aboveReference = dose.outcome === "above_label_reference";
+  return (
+    <li className="grid gap-1 rounded-lg border p-3">
+      <p
+        className={
+          aboveReference ? "font-semibold text-red-800" : "font-semibold"
+        }
+      >
+        {dose.ingredient} ·{" "}
+        {dose.amountMg === null
+          ? "Couldn’t assess"
+          : aboveReference
+            ? "Above the label reference"
+            : "At or below the label reference"}
+      </p>
+      <p>{dose.medicines.join(", ")}</p>
+      {dose.amountMg !== null && (
+        <p>
+          {dose.amountMg.toLocaleString("en-IN", { maximumFractionDigits: 6 })}{" "}
+          mg in 24 hours based on your directions · Adult label reference{" "}
+          {dose.referenceMg.toLocaleString("en-IN")} mg in 24 hours
+        </p>
+      )}
+      {dose.issue && <p>{doseIssues[dose.issue]}</p>}
+      <p>
+        <a
+          href={dose.source}
+          className="text-teal-800 underline underline-offset-4"
+        >
+          Product label{dose.sourceSection ? ` (${dose.sourceSection})` : ""}
+        </a>
+      </p>
+    </li>
+  );
+}
+
+function Results({ results }: { results: SafetyResults }) {
+  const hasGaps =
+    results.incompleteMedicines.length > 0 ||
+    results.notSureCount > 0 ||
+    results.pendingPhotoCount > 0;
+  return (
+    <div className="grid w-full gap-5 border-t pt-4 text-sm" aria-live="polite">
+      <p>
+        Checked the list of <strong>{results.takingCount}</strong>{" "}
+        {results.takingCount === 1 ? "entry" : "entries"} marked as Taking.
+      </p>
+      {hasGaps && (
+        <div className="grid gap-1 rounded-lg bg-amber-50 p-3 text-amber-950">
+          <p className="font-semibold">
+            Couldn’t fully assess the current list
+          </p>
+          {results.incompleteMedicines.length > 0 && (
+            <p>
+              Missing catalog match or ingredient details for{" "}
+              {results.incompleteMedicines.join(", ")}.
+            </p>
+          )}
+          {results.notSureCount > 0 && (
+            <p>
+              Entries with taking status marked Not sure ·{" "}
+              {results.notSureCount}
+            </p>
+          )}
+          {results.pendingPhotoCount > 0 && (
+            <p>
+              Photos without extracted medicine details ·{" "}
+              {results.pendingPhotoCount}
+            </p>
+          )}
+        </div>
+      )}
+
+      <section className="grid gap-2" aria-labelledby="safety-duplicates">
+        <h3 id="safety-duplicates" className="text-base font-semibold">
+          Duplicate ingredients
+        </h3>
+        {results.repeatedProducts.length > 0 && (
+          <p className="rounded-lg bg-amber-50 p-3 text-amber-950">
+            Check whether the repeated entries for{" "}
+            {results.repeatedProducts.join(", ")} record the same doses.
+          </p>
+        )}
+        {results.duplicates.length > 0 ? (
+          <ul className="grid gap-2">
+            {results.duplicates.map(({ ingredient, medicines }) => (
+              <li key={ingredient} className="rounded-lg border p-3">
+                <p className="font-semibold">{ingredient}</p>
+                <p>
+                  {medicines.join(", ")} contain the same active ingredient.
+                </p>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p>No shared ingredients found across identified products.</p>
+        )}
+      </section>
+
+      <section className="grid gap-2" aria-labelledby="safety-interactions">
+        <h3 id="safety-interactions" className="text-base font-semibold">
+          Drug interactions
+        </h3>
+        {results.interactions.length > 0 ? (
+          <ul className="grid gap-2">
+            {results.interactions.map(
+              ({ ingredients, medicines, severity, reason, source }) => (
+                <li
+                  key={ingredients.join("/")}
+                  className="grid gap-1 rounded-lg border p-3"
+                >
+                  <p
+                    className={
+                      severity === "major"
+                        ? "font-semibold text-red-800"
+                        : "font-semibold"
+                    }
+                  >
+                    {severityLabels[severity]} · {ingredients.join(" + ")}
+                  </p>
+                  <p>{medicines.join(", ")}</p>
+                  <p>
+                    {reason ??
+                      "An explanation for this catalog interaction is unavailable."}
+                  </p>
+                  {source && (
+                    <p>
+                      <a
+                        href={source}
+                        className="text-teal-800 underline underline-offset-4"
+                      >
+                        Source for this interaction
+                      </a>
+                    </p>
+                  )}
+                </li>
+              ),
+            )}
+          </ul>
+        ) : (
+          <p>
+            No interactions found in the catalog for the identified products.
+          </p>
+        )}
+      </section>
+
+      <section className="grid gap-2" aria-labelledby="safety-doses">
+        <h3 id="safety-doses" className="text-base font-semibold">
+          24-hour dose
+        </h3>
+        {results.doses.length > 0 && (
+          <ul className="grid gap-2">
+            {results.doses.map((dose) => (
+              <DoseResult key={dose.ingredient} dose={dose} />
+            ))}
+          </ul>
+        )}
+        {results.ingredientsWithoutDoseRule.length > 0 && (
+          <p>
+            Couldn’t assess · No applicable dose rule for{" "}
+            {results.ingredientsWithoutDoseRule.join(", ")}.
+          </p>
+        )}
+        {results.doses.length === 0 &&
+          results.ingredientsWithoutDoseRule.length === 0 && (
+            <p>Couldn’t assess a dose without identified ingredients.</p>
+          )}
+      </section>
+
+      <p className="text-muted-foreground">
+        These checks cover catalogued ingredients, interactions, and selected
+        label references. Review flagged findings and unresolved medicines with
+        a pharmacist or clinician.
+      </p>
+    </div>
+  );
+}
+
+export function SafetyCheck({
+  snapshot,
+  confirmed,
+  takingCount,
+}: {
+  snapshot: string;
+  confirmed: boolean;
+  takingCount: number;
+}) {
+  const router = useRouter();
+  const [patient, setPatient] = useState<DoseContext>(unknownPatient);
+  const [results, setResults] = useState<SafetyResults | null>(null);
+  const [showDoseAnswers, setShowDoseAnswers] = useState(false);
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const canCheck = confirmed && takingCount > 0;
+
+  async function check(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (pending || !canCheck) return;
+
+    setPending(true);
+    setError(null);
+    setResults(null);
+    try {
+      const response = await fetch("/api/medications/safety", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ snapshot, patient }),
+      });
+      if (!response.ok) {
+        const body = await response.json().catch(() => null);
+        if (response.status === 409) router.refresh();
+        setError(body?.error ?? "Could not check your medicines. Try again.");
+        return;
+      }
+
+      const next: SafetyResults = await response.json();
+      setResults(next);
+      if (next.doses.some(({ issue }) => issue === "applicability_unknown")) {
+        setShowDoseAnswers(true);
+      }
+    } catch {
+      setError("Could not check your medicines. Try again.");
+    } finally {
+      setPending(false);
+    }
+  }
+
+  return (
+    <section
+      className="grid gap-4 rounded-xl border border-input bg-card p-5"
+      aria-labelledby="safety-title"
+    >
+      <h2 id="safety-title" className="text-lg font-semibold">
+        Medication safety
+      </h2>
+      {!canCheck && (
+        <p className="text-sm text-muted-foreground">
+          {takingCount === 0
+            ? "Mark at least one current medicine as Taking and confirm your list."
+            : "Confirm your current list to run the safety check."}
+        </p>
+      )}
+      <form
+        onSubmit={check}
+        className="grid justify-items-start gap-3"
+        aria-busy={pending}
+      >
+        {canCheck && showDoseAnswers && (
+          <DoseAnswers
+            disabled={pending}
+            patient={patient}
+            setPatient={(next) => {
+              setPatient(next);
+              setResults(null);
+            }}
+          />
+        )}
+        <button
+          type="submit"
+          disabled={pending || !canCheck}
+          className="rounded-lg bg-teal-800 px-4 py-2.5 text-sm font-semibold text-white enabled:hover:bg-teal-900 disabled:opacity-50"
+        >
+          {pending ? "Checking…" : "Check medication safety"}
+        </button>
+      </form>
+      {error && (
+        <p role="alert" className="text-sm text-destructive">
+          {error}
+        </p>
+      )}
+      {canCheck && results && <Results results={results} />}
+    </section>
+  );
+}

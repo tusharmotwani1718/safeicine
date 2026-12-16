@@ -1,0 +1,138 @@
+import { z } from "zod";
+import { getMedicationList } from "@/lib/medications/store";
+import type { MedicationList } from "@/lib/medications/types";
+import { getPrescriptionSession } from "@/lib/prescriptions/batches";
+import { isSameOrigin } from "@/lib/prescriptions/requests";
+import { runSafetyChecks } from "@/lib/safety/engine";
+import type { SafetyCatalog, SafetyMedicine } from "@/lib/safety/types";
+
+const checkRequest = z.strictObject({
+  snapshot: z.string().regex(/^[a-f0-9]{64}$/),
+  patient: z.strictObject({
+    isAdult: z.boolean().nullable(),
+    needsIndividualLimit: z.boolean().nullable(),
+  }),
+});
+
+function json(body: object, status = 200) {
+  return Response.json(body, {
+    status,
+    headers: { "Cache-Control": "private, no-store" },
+  });
+}
+
+function changedList() {
+  return json(
+    { error: "Your current list changed. Refresh and confirm it again." },
+    409,
+  );
+}
+
+function takingMedicines(list: MedicationList): SafetyMedicine[] {
+  return [
+    ...list.prescriptions.flatMap(({ medicines }) =>
+      medicines
+        .filter(({ status }) => status === "taking")
+        .map(({ values, rawName, verification, source }) => {
+          const catalog =
+            verification.catalog?.status === "confirmed"
+              ? verification.catalog
+              : null;
+
+          return {
+            catalogId: catalog?.medicineId ?? null,
+            name:
+              catalog?.productName ??
+              values.name ??
+              rawName ??
+              `Medicine ${source.index + 1}`,
+            strength:
+              verification.fields.strength?.status === "confirmed"
+                ? values.strength
+                : null,
+            quantity:
+              verification.fields.quantity?.status === "confirmed"
+                ? values.quantity
+                : null,
+            frequency:
+              verification.fields.frequency?.status === "confirmed"
+                ? values.frequency
+                : null,
+          };
+        }),
+    ),
+    ...list.manual
+      .filter(({ status }) => status === "taking")
+      .map(({ values, catalogId, catalogName }) => ({
+        ...values,
+        catalogId,
+        name: catalogName ?? values.name,
+      })),
+  ];
+}
+
+export async function POST(request: Request) {
+  if (!isSameOrigin(request)) {
+    return json({ error: "Open Safeicine to check your medicines." }, 403);
+  }
+
+  const session = await getPrescriptionSession(true);
+  if (!session) return json({ error: "Sign in to check your medicines." }, 401);
+
+  const parsed = checkRequest.safeParse(await request.json().catch(() => null));
+  if (!parsed.success)
+    return json({ error: "Could not read the safety check request." }, 400);
+
+  const { snapshot, patient } = parsed.data;
+  const { supabase, userId } = session;
+  try {
+    const list = await getMedicationList(supabase, userId);
+    if (!list.confirmedAt || list.snapshot !== snapshot) return changedList();
+
+    const taking = takingMedicines(list);
+    if (!taking.length)
+      return json(
+        { error: "Mark at least one current medicine as Taking." },
+        409,
+      );
+
+    let catalog: SafetyCatalog = { products: [], interactions: [], rules: [] };
+    const productIds = [
+      ...new Set(
+        taking.flatMap(({ catalogId }) =>
+          catalogId === null ? [] : [catalogId],
+        ),
+      ),
+    ];
+    if (productIds.length) {
+      const { data, error } = await supabase.rpc(
+        "get_medication_safety_catalog",
+        { p_medicine_ids: productIds },
+      );
+      if (
+        error ||
+        !Array.isArray(data?.products) ||
+        !Array.isArray(data.interactions) ||
+        !Array.isArray(data.rules)
+      )
+        throw new Error("Could not read safety catalog");
+      catalog = data as SafetyCatalog;
+
+      const current = await getMedicationList(supabase, userId);
+      if (!current.confirmedAt || current.snapshot !== snapshot)
+        return changedList();
+    }
+
+    return json(
+      runSafetyChecks(taking, catalog, patient, {
+        notSureCount: list.notSureCount,
+        pendingPhotoCount: list.pendingPhotoCount,
+      }),
+    );
+  } catch {
+    return json(
+      { error: "Could not check your medicines right now. Try again." },
+      503,
+    );
+  }
+}

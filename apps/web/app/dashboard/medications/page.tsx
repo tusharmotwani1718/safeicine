@@ -11,6 +11,7 @@ import {
   ManualMedicationForm,
   MedicationStatus,
 } from "./medication-controls";
+import { SafetyCheck } from "./safety-check";
 
 export const metadata: Metadata = { title: "Current medicines | Safeicine" };
 
@@ -197,6 +198,12 @@ export default async function MedicationsPage() {
             takingCount={list.takingCount}
             notSureCount={list.notSureCount}
             pendingCount={list.pendingCount}
+          />
+          <SafetyCheck
+            key={list.snapshot}
+            snapshot={list.snapshot}
+            confirmed={Boolean(list.confirmedAt)}
+            takingCount={list.takingCount}
           />
         </>
       )}
