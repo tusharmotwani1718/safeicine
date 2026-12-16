@@ -36,6 +36,10 @@ Apply `database/006_medicine_catalog_search.sql` after the catalog and search-in
 
 Apply `database/007_prescription_verification.sql` to save verification choices. For each medicine, confirm the catalog match and the written name, strength, quantity per dose, and frequency separately, or choose **Not sure**. Select **Save review** to store the choices. Editing a confirmed value clears that confirmation. Editing the name, strength, or dosage form also clears the catalog match for that medicine.
 
+## Current medicines
+
+Apply `database/008_current_medications.sql` after the prescription verification migration. From the dashboard, open **Current medicines**, record whether each prescription medicine is still being taken, and add any over-the-counter or other missing medicines. Choose **Not sure** if a status is unresolved. Select **Confirm current list** after reviewing the available rows. Changes to medicines or their status reopen the list for confirmation.
+
 ## Workspace commands
 
 Run `bun run build`, `bun run lint`, or `bun run check-types` from the root to check all workspaces.

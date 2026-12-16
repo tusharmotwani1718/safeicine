@@ -12,7 +12,6 @@ import {
   sameCatalogInput,
   verificationInput,
   type CatalogDecision,
-  type ReviewMedicine,
 } from "@/lib/prescriptions/verification";
 
 function ingredientLabel(ingredient: CatalogIngredient) {
@@ -56,7 +55,7 @@ export function MedicineCandidates({
   choice,
   onChoice,
 }: {
-  values: ReviewMedicine;
+  values: Parameters<typeof verificationInput>[0];
   searchName: string | null;
   choice: CatalogDecision | null;
   onChoice: (choice: CatalogDecision) => void;

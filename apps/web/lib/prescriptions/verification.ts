@@ -24,7 +24,7 @@ const catalogInput = z.strictObject({
   dosageForm: text,
 });
 
-const catalogDecision = z.discriminatedUnion("status", [
+export const catalogDecision = z.discriminatedUnion("status", [
   z.strictObject({ status: z.literal("not_sure"), input: catalogInput }),
   z.strictObject({
     status: z.literal("confirmed"),
@@ -49,7 +49,7 @@ export function isVerificationField(field: string): field is VerificationField {
   return fieldKeys.some((key) => key === field);
 }
 
-export function verificationInput(values: ReviewMedicine): CatalogInput {
+export function verificationInput(values: CatalogInput): CatalogInput {
   return {
     name: values.name,
     strength: values.strength,

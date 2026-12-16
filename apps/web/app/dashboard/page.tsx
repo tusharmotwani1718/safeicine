@@ -49,7 +49,15 @@ export default async function DashboardPage({
             </p>
           )}
         </div>
-        <SignOutForm />
+        <div className="flex flex-wrap items-start gap-3">
+          <Link
+            href="/dashboard/medications"
+            className="rounded-lg bg-teal-800 px-4 py-2 font-medium text-white hover:bg-teal-900"
+          >
+            Current medicines
+          </Link>
+          <SignOutForm />
+        </div>
       </header>
 
       <section
