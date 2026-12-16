@@ -5,13 +5,17 @@
       "env": [
         "NODE_ENV",
         "NEXT_PUBLIC_SUPABASE_URL",
-        "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY"
+        "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY",
+        "OPENAI_API_KEY",
+        "OPENAI_MODEL"
       ]
     },
     "dev": {
       "passThroughEnv": [
         "NEXT_PUBLIC_SUPABASE_URL",
-        "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY"
+        "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY",
+        "OPENAI_API_KEY",
+        "OPENAI_MODEL"
       ]
     }
   }

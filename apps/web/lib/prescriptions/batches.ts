@@ -1,7 +1,7 @@
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import type { PhotoExtension } from "./photos";
 
-type SupabaseServerClient = NonNullable<
+export type SupabaseServerClient = NonNullable<
   Awaited<ReturnType<typeof createSupabaseServerClient>>
 >;
 

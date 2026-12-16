@@ -1,4 +1,5 @@
 import { Buffer } from "node:buffer";
+import { isSameOrigin } from "@/lib/prescriptions/requests";
 import {
   getBatch,
   getPrescriptionSession,
@@ -21,12 +22,7 @@ function failure(error: string, status: number) {
 }
 
 async function authorize(request: Request) {
-  const fetchSite = request.headers.get("sec-fetch-site");
-  const sameOrigin = fetchSite
-    ? fetchSite === "same-origin"
-    : request.headers.get("origin") === new URL(request.url).origin;
-
-  if (!sameOrigin) {
+  if (!isSameOrigin(request)) {
     return failure("Open Safeicine to upload prescription photos.", 403);
   }
 

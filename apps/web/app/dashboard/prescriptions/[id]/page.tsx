@@ -8,6 +8,8 @@ import {
   getPrescriptionSession,
 } from "@/lib/prescriptions/batches";
 import { isUuid } from "@/lib/prescriptions/photos";
+import { listExtractions } from "@/lib/prescriptions/extractions";
+import { ExtractionPanel } from "./extraction-panel";
 
 export const metadata: Metadata = {
   title: "Saved prescription photos | Safeicine",
@@ -29,6 +31,10 @@ export default async function SavedPrescriptionPage({
     id,
   );
   if (!error && !batch) notFound();
+
+  const extractions = batch
+    ? await listExtractions(session.supabase, session.userId, id)
+    : null;
 
   return (
     <main className="mx-auto max-w-3xl px-6 py-10 sm:py-14">
@@ -81,6 +87,18 @@ export default async function SavedPrescriptionPage({
               );
             })}
           </ol>
+          {extractions?.data ? (
+            <ExtractionPanel
+              batchId={id}
+              photoCount={batch.photo_extensions.length}
+              initial={extractions.data}
+            />
+          ) : (
+            <p role="alert" className="mt-6 text-sm text-destructive">
+              Could not load prescription details. Refresh the page to try
+              again.
+            </p>
+          )}
         </>
       )}
     </main>

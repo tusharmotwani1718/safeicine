@@ -24,6 +24,12 @@ Apply `database/003_prescription_uploads.sql` and `database/004_prescription_pho
 
 From the signed-in dashboard, choose or take one or more JPEG, PNG, or WebP photos, up to 6 MB each. The app sends each photo separately and saves them together in one upload. Saved uploads can be reopened from the dashboard.
 
+## Prescription extraction
+
+Apply `database/005_prescription_extraction.sql` to the Supabase project. Set `OPENAI_API_KEY` in `apps/web/.env.local` and restart the web app. Set `OPENAI_MODEL` if you want to configure a different image-capable model that supports Structured Outputs. The default is `gpt-5.4-mini`.
+
+Open a saved upload and select **Extract details**. The server sends each photo to OpenAI for transcription and saves the result with that photo. You can correct extracted fields and leave uncertain values blank. Saved reviews are stored alongside the original transcription.
+
 ## Workspace commands
 
 Run `bun run build`, `bun run lint`, or `bun run check-types` from the root to check all workspaces.
