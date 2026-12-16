@@ -1,5 +1,5 @@
 import { dayParts, parseMedicationFrequency, type DayPart } from "./frequency";
-import { parseMedicationQuantity } from "./quantity";
+import { hindiQuantityUnits, parseMedicationQuantity } from "./quantity";
 import type { MedicationList, PrescriptionMedication } from "./types";
 
 type ScheduleInput = {
@@ -14,7 +14,10 @@ type ScheduleInput = {
   reviewHref: string;
 };
 
-type ScheduleMedicine = Pick<ScheduleInput, "id" | "name" | "strength"> & {
+export type ScheduleMedicine = Pick<
+  ScheduleInput,
+  "id" | "name" | "strength"
+> & {
   quantity: string;
   quantityHindi: string | null;
 };
@@ -79,16 +82,6 @@ function identityKeys(medicine: ScheduleInput) {
   if (medicine.catalogId !== null) keys.push(`catalog:${medicine.catalogId}`);
   return keys;
 }
-
-const hindiUnits = {
-  tablet: "गोली",
-  capsule: "कैप्सूल",
-  ml: "मि.ली.",
-  drop: "बूँद",
-  puff: "पफ़",
-  unit: "यूनिट",
-  mg: "मि.ग्रा.",
-};
 
 export function getDailySchedule(list: MedicationList): DailySchedule | null {
   if (!list.confirmedAt || list.pendingCount) return null;
@@ -162,7 +155,7 @@ export function getDailySchedule(list: MedicationList): DailySchedule | null {
       strength,
       quantity,
       quantityHindi: dose
-        ? `${dose.writtenAmount} ${hindiUnits[dose.unit]}`
+        ? `${dose.writtenAmount} ${hindiQuantityUnits[dose.unit]}`
         : null,
     };
     switch (pattern.kind) {

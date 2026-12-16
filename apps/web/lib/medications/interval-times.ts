@@ -1,6 +1,11 @@
 const minutesPerDay = 24 * 60;
 
-export function previewIntervalTimes(start: string, hours: number) {
+export type IntervalPreviewTime = { time: string; nextDay: boolean };
+
+export function previewIntervalTimes(
+  start: string,
+  hours: number,
+): IntervalPreviewTime[] {
   const clock = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(start);
   if (!clock || !Number.isSafeInteger(hours) || hours <= 0) return [];
 

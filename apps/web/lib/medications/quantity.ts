@@ -8,6 +8,16 @@ const units = [
   ["mg", /^mg$/i],
 ] as const;
 
+export const hindiQuantityUnits: Record<(typeof units)[number][0], string> = {
+  tablet: "गोली",
+  capsule: "कैप्सूल",
+  ml: "मिलीलीटर",
+  drop: "बूँद",
+  puff: "पफ़",
+  unit: "यूनिट",
+  mg: "मिलीग्राम",
+};
+
 export function parseMedicationQuantity(written: string) {
   // Match the written amount before normalizing fractions, so 1½ cannot become 11/2.
   const match = /^(\d+(?:\.\d+|\s*[/⁄]\s*\d+)?|[¼½¾])\s*([a-z.]+)$/i.exec(

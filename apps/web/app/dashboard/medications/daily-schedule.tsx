@@ -1,22 +1,28 @@
-import Link from "next/link";
-import type { ReactNode } from "react";
-import { dayParts, type DayPart } from "@/lib/medications/frequency";
-import {
-  getDailySchedule,
-  type DailySchedule as Schedule,
-} from "@/lib/medications/schedule";
-import type { MedicationList } from "@/lib/medications/types";
-import { IntervalTimes } from "./interval-times";
+"use client";
 
-type ScheduleMedicine = Schedule["asNeeded"][number];
+import Link from "next/link";
+import { useMemo, useState, type ReactNode } from "react";
+import { dayParts, type DayPart } from "@/lib/medications/frequency";
+import { previewIntervalTimes } from "@/lib/medications/interval-times";
+import type {
+  DailySchedule as Schedule,
+  ScheduleMedicine,
+} from "@/lib/medications/schedule";
+import {
+  dayPartHindi,
+  getHindiScheduleReadout,
+} from "@/lib/medications/schedule-readout";
+import { IntervalTimes } from "./interval-times";
+import { ScheduleReadout } from "./schedule-readout";
+
 type ReviewReason = Schedule["needsReview"][number]["reasons"][number];
 type Translation = readonly [english: string, hindi: string];
 
 const partLabels: Record<DayPart, Translation> = {
-  morning: ["Morning", "सुबह"],
-  afternoon: ["Afternoon", "दोपहर"],
-  night: ["Night", "रात"],
-  bedtime: ["At bedtime", "सोने से पहले"],
+  morning: ["Morning", dayPartHindi.morning],
+  afternoon: ["Afternoon", dayPartHindi.afternoon],
+  night: ["Night", dayPartHindi.night],
+  bedtime: ["At bedtime", dayPartHindi.bedtime],
 };
 
 const reviewLabels: Record<ReviewReason, Translation> = {
@@ -88,8 +94,33 @@ function MedicineRow({
   );
 }
 
-export function DailySchedule({ list }: { list: MedicationList }) {
-  const schedule = getDailySchedule(list);
+export function DailySchedule({
+  schedule,
+  hasTakingMedicines,
+  hasCoverageGaps,
+}: {
+  schedule: Schedule | null;
+  hasTakingMedicines: boolean;
+  hasCoverageGaps: boolean;
+}) {
+  const [starts, setStarts] = useState<Record<string, string>>({});
+  const intervalPreviews = useMemo(
+    () =>
+      new Map(
+        schedule?.intervals.map(({ id, hours }) => [
+          id,
+          previewIntervalTimes(starts[id] ?? "", hours),
+        ]),
+      ),
+    [schedule, starts],
+  );
+  const narration = useMemo(
+    () =>
+      schedule
+        ? getHindiScheduleReadout(schedule, intervalPreviews, hasCoverageGaps)
+        : [],
+    [schedule, intervalPreviews, hasCoverageGaps],
+  );
 
   return (
     <section
@@ -111,7 +142,7 @@ export function DailySchedule({ list }: { list: MedicationList }) {
             ]}
           />
         </p>
-      ) : list.takingCount === 0 ? (
+      ) : !hasTakingMedicines ? (
         <p className="text-sm text-muted-foreground">
           <Bilingual
             text={[
@@ -122,6 +153,7 @@ export function DailySchedule({ list }: { list: MedicationList }) {
         </p>
       ) : (
         <>
+          <ScheduleReadout lines={narration} />
           {dayParts.map(
             (part) =>
               schedule.byDayPart[part].length > 0 && (
@@ -183,9 +215,15 @@ export function DailySchedule({ list }: { list: MedicationList }) {
                     />
                   </p>
                   <IntervalTimes
-                    key={list.snapshot}
-                    hours={medicine.hours}
                     medicine={medicine.name}
+                    times={intervalPreviews.get(medicine.id) ?? []}
+                    onConfirm={(time) =>
+                      setStarts((previous) =>
+                        previous[medicine.id] === time
+                          ? previous
+                          : { ...previous, [medicine.id]: time },
+                      )
+                    }
                   />
                 </MedicineRow>
               ))}
@@ -220,7 +258,7 @@ export function DailySchedule({ list }: { list: MedicationList }) {
               ))}
             </ScheduleGroup>
           )}
-          {(list.notSureCount > 0 || list.pendingPhotoCount > 0) && (
+          {hasCoverageGaps && (
             <p className="text-sm text-muted-foreground">
               <Bilingual
                 text={[

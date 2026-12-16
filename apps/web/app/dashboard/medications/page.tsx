@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getMedicationList } from "@/lib/medications/store";
+import { getDailySchedule } from "@/lib/medications/schedule";
 import {
   formatUploadDate,
   getPrescriptionSession,
@@ -218,7 +219,14 @@ export default async function MedicationsPage() {
             confirmed={Boolean(list.confirmedAt)}
             takingCount={list.takingCount}
           />
-          <DailySchedule list={list} />
+          <DailySchedule
+            key={list.snapshot}
+            schedule={getDailySchedule(list)}
+            hasTakingMedicines={list.takingCount > 0}
+            hasCoverageGaps={
+              list.notSureCount > 0 || list.pendingPhotoCount > 0
+            }
+          />
         </>
       )}
     </main>

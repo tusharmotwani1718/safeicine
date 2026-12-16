@@ -1,24 +1,23 @@
 "use client";
 
 import { useId, useState, type FormEvent } from "react";
-import { previewIntervalTimes } from "@/lib/medications/interval-times";
+import type { IntervalPreviewTime } from "@/lib/medications/interval-times";
 
 export function IntervalTimes({
-  hours,
   medicine,
+  times,
+  onConfirm,
 }: {
-  hours: number;
   medicine: string;
+  times: IntervalPreviewTime[];
+  onConfirm: (start: string) => void;
 }) {
   const id = useId();
   const [input, setInput] = useState("");
-  const [confirmed, setConfirmed] = useState("");
-  const times =
-    input === confirmed ? previewIntervalTimes(confirmed, hours) : [];
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (previewIntervalTimes(input, hours).length) setConfirmed(input);
+    if (input) onConfirm(input);
   }
 
   return (
@@ -38,7 +37,10 @@ export function IntervalTimes({
             type="time"
             required
             value={input}
-            onChange={(event) => setInput(event.target.value)}
+            onChange={(event) => {
+              setInput(event.target.value);
+              if (times.length) onConfirm("");
+            }}
             className="w-fit rounded-md border border-input bg-background px-2 py-1.5"
           />
         </div>
