@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { selectLocalHindiVoice } from "@/lib/medications/schedule-readout";
 
 type Playback = {
@@ -24,6 +24,8 @@ const playbackMessages = {
 };
 
 export function ScheduleReadout({ lines }: { lines: readonly string[] }) {
+  const statusId = useId();
+  const canPlay = lines.length > 0;
   const active = useRef<Playback | null>(null);
   const [playing, setPlaying] = useState<readonly string[] | null>(null);
   const [notice, setNotice] = useState<{
@@ -33,8 +35,8 @@ export function ScheduleReadout({ lines }: { lines: readonly string[] }) {
 
   useEffect(() => {
     // Some browsers populate the voice list asynchronously on the first call.
-    window.speechSynthesis?.getVoices();
-  }, []);
+    if (canPlay) window.speechSynthesis?.getVoices();
+  }, [canPlay]);
 
   useLayoutEffect(
     () => () => {
@@ -107,22 +109,33 @@ export function ScheduleReadout({ lines }: { lines: readonly string[] }) {
     speakLine(0);
   }
 
-  if (!lines.length) return null;
   const isPlaying = playing === lines;
-  const message =
-    notice?.lines === lines ? playbackMessages[notice.code] : null;
+  const message = !canPlay
+    ? [
+        "Use Review entry below to verify at least one medicine before listening.",
+        "सुनने के लिए नीचे ‘प्रविष्टि देखें’ से कम से कम एक दवा की ज़रूरी जानकारी की पुष्टि करें।",
+      ]
+    : notice?.lines === lines
+      ? playbackMessages[notice.code]
+      : null;
 
   return (
     <div className="grid justify-items-start gap-2">
       <button
         type="button"
+        disabled={!canPlay}
+        aria-describedby={!canPlay ? statusId : undefined}
         onClick={togglePlayback}
-        className="rounded-lg bg-teal-800 px-4 py-2.5 text-sm font-semibold text-white hover:bg-teal-900"
+        className="rounded-lg bg-teal-800 px-4 py-2.5 text-sm font-semibold text-white enabled:hover:bg-teal-900 disabled:opacity-50"
       >
         {isPlaying ? "Stop audio" : "Listen in Hindi"}{" "}
         <span lang="hi">{isPlaying ? "/ आवाज़ रोकें" : "/ हिंदी में सुनें"}</span>
       </button>
-      <div role="status" className="text-sm text-muted-foreground">
+      <div
+        id={statusId}
+        role="status"
+        className="text-sm text-muted-foreground"
+      >
         {message && (
           <>
             {message[0]} <span lang="hi">/ {message[1]}</span>
