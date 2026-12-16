@@ -5,72 +5,97 @@ import {
   contextLabels,
   medicineLabels,
   type ExtractedField,
+  type PrescriptionReview,
 } from "@/lib/prescriptions/extraction-schema";
 import type { ExtractionRow } from "@/lib/prescriptions/extractions";
+import {
+  catalogSearchName,
+  currentVerification,
+  initialReview,
+  isVerificationField,
+  type CatalogDecision,
+  type FieldDecision,
+  type MedicineVerification,
+  type ReviewMedicine,
+  type VerificationField,
+} from "@/lib/prescriptions/verification";
 import { MedicineCandidates } from "./medicine-candidates";
 
 function endpoint(batchId: string, position: number) {
   return `/api/prescriptions/${batchId}/photos/${position}/extraction`;
 }
 
-function readFields<const K extends string>(
-  keys: Record<K, string>,
-  prefix: string,
-  data: FormData,
-) {
+function cleanValues<K extends string>(values: Record<K, string | null>) {
   return Object.fromEntries(
-    Object.keys(keys).map((key) => [
+    (Object.keys(values) as K[]).map((key) => [
       key,
-      String(data.get(`${prefix}-${key}`) ?? "").trim() || null,
+      values[key]?.trim() || null,
     ]),
-  );
+  ) as Record<K, string | null>;
 }
+
+type ReviewChoice = FieldDecision["status"] | "needs_review";
 
 function ReviewFields<const K extends string>({
   fields,
   labels,
-  edited,
-  prefix,
+  values,
+  onEdit,
+  decisions,
+  onDecision,
 }: {
   fields: Record<K, ExtractedField>;
   labels: Record<K, string>;
-  edited?: Record<K, string | null>;
-  prefix: string;
+  values: Record<K, string | null>;
+  onEdit: (key: K, value: string) => void;
+  decisions?: MedicineVerification["fields"];
+  onDecision?: (key: VerificationField, choice: ReviewChoice) => void;
 }) {
   return (
     <div className="grid gap-4 sm:grid-cols-2">
       {(Object.keys(labels) as K[]).map((key) => {
         const field = fields[key];
-        const name = `${prefix}-${key}`;
+        const value = values[key] ?? "";
         const needsReview = field.status === "needs_review";
 
         return (
-          <label
-            key={key}
-            className="grid content-start gap-1.5 text-sm font-medium"
-          >
-            <span>{labels[key]}</span>
-            <input
-              name={name}
-              defaultValue={(edited ? edited[key] : field.value) ?? ""}
-              placeholder={needsReview ? "Not sure" : "Not written"}
-              maxLength={500}
-              className="w-full rounded-md border border-input px-3 py-2 font-normal focus-visible:outline-2 focus-visible:outline-teal-700"
-            />
+          <div key={key} className="grid content-start gap-1.5 text-sm">
+            <label className="grid gap-1.5 font-medium">
+              {labels[key]}
+              <input
+                value={value}
+                onChange={(event) => onEdit(key, event.currentTarget.value)}
+                placeholder={needsReview ? "Not sure" : "Not written"}
+                maxLength={500}
+                className="w-full rounded-md border border-input px-3 py-2 font-normal focus-visible:outline-2 focus-visible:outline-teal-700"
+              />
+            </label>
             {needsReview && (
-              <span className="text-sm font-normal text-amber-800">
-                {edited?.[key] ? "Originally uncertain" : "Needs review"}
+              <p className="text-amber-800">
+                {value ? "Originally uncertain" : "Needs review"}
                 {field.raw ? ` · Visible text: ${field.raw}` : ""}
-              </span>
+              </p>
             )}
-            {field.status === "read" &&
-              edited &&
-              edited[key] !== field.value && (
-                <span className="text-sm font-normal text-muted-foreground">
-                  Transcribed: {field.raw}
-                </span>
-              )}
-          </label>
+            {field.status === "read" && values[key] !== field.value && (
+              <p className="text-muted-foreground">Transcribed: {field.raw}</p>
+            )}
+            {onDecision && isVerificationField(key) && (
+              <select
+                aria-label={`${labels[key]} verification`}
+                value={decisions?.[key]?.status ?? "needs_review"}
+                onChange={(event) =>
+                  onDecision(key, event.currentTarget.value as ReviewChoice)
+                }
+                className="w-fit rounded-md border border-input bg-background px-2 py-1.5 text-sm"
+              >
+                <option value="needs_review">Needs review</option>
+                <option value="confirmed" disabled={!value.trim()}>
+                  Confirmed
+                </option>
+                <option value="not_sure">Not sure / पता नहीं</option>
+              </select>
+            )}
+          </div>
         );
       })}
     </div>
@@ -87,14 +112,87 @@ function PhotoReview({
   onSaved: (row: ExtractionRow) => void;
 }) {
   const [saving, setSaving] = useState(false);
+  const [dirty, setDirty] = useState(false);
   const [error, setError] = useState("");
   const result = row.result;
-  if (!result) return null;
+  const [draft, setDraft] = useState<PrescriptionReview | null>(
+    () => row.review ?? (result ? initialReview(result) : null),
+  );
+  const [verification, setVerification] = useState<MedicineVerification[]>(
+    () =>
+      draft?.medicines.map((values, index) =>
+        currentVerification(values, row.verification?.[index]),
+      ) ?? [],
+  );
+
+  if (!result || !draft) return null;
+
+  function markChanged() {
+    setDirty(true);
+    setError("");
+  }
+
+  function editMedicine(
+    index: number,
+    key: keyof ReviewMedicine,
+    value: string,
+  ) {
+    if (!draft) return;
+    const values = draft.medicines[index];
+    if (!values) return;
+    const updated = { ...values, [key]: value };
+    setDraft({
+      ...draft,
+      medicines: draft.medicines.map((entry, position) =>
+        position === index ? updated : entry,
+      ),
+    });
+    setVerification((previous) =>
+      previous.map((entry, position) =>
+        position === index
+          ? currentVerification(cleanValues(updated), entry)
+          : entry,
+      ),
+    );
+    markChanged();
+  }
+
+  function verifyField(
+    index: number,
+    key: VerificationField,
+    choice: ReviewChoice,
+  ) {
+    const value = draft?.medicines[index]?.[key]?.trim() || null;
+    if (choice === "confirmed" && !value) return;
+
+    setVerification((previous) =>
+      previous.map((entry, position) => {
+        if (position !== index) return entry;
+        const fields = { ...entry.fields };
+        if (choice === "needs_review") delete fields[key];
+        else fields[key] = { status: choice, value };
+        return { ...entry, fields };
+      }),
+    );
+    markChanged();
+  }
+
+  function verifyCatalog(index: number, choice: CatalogDecision) {
+    setVerification((previous) =>
+      previous.map((entry, position) =>
+        position === index ? { ...entry, catalog: choice } : entry,
+      ),
+    );
+    markChanged();
+  }
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!result || saving) return;
-    const data = new FormData(event.currentTarget);
+    if (!draft || saving) return;
+    const review = {
+      context: cleanValues(draft.context),
+      medicines: draft.medicines.map(cleanValues),
+    };
     setSaving(true);
     setError("");
 
@@ -104,12 +202,10 @@ function PhotoReview({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           reviewedAt: row.reviewed_at,
-          review: {
-            context: readFields(contextLabels, "context", data),
-            medicines: result.medicines.map((_, index) =>
-              readFields(medicineLabels, `medicine-${index}`, data),
-            ),
-          },
+          review,
+          verification: review.medicines.map((values, index) =>
+            currentVerification(values, verification[index]),
+          ),
         }),
       });
       const payload = await response.json();
@@ -117,7 +213,11 @@ function PhotoReview({
         setError(payload.error ?? "Could not save your review.");
         return;
       }
-      onSaved(payload.extraction);
+      const saved: ExtractionRow = payload.extraction;
+      setDraft(saved.review ?? review);
+      setVerification(saved.verification ?? []);
+      setDirty(false);
+      onSaved(saved);
     } catch {
       setError("Could not save your review. Try again.");
     } finally {
@@ -145,43 +245,55 @@ function PhotoReview({
           Review extracted prescription details
         </legend>
         <p className="text-sm text-muted-foreground">
-          Compare these fields with the photo. Leave a field blank if you’re not
-          sure.
+          Compare the written details with the photo. Confirm the fields you can
+          verify, choose Not sure for the others, then save your review.
         </p>
         <ReviewFields
           fields={result.context}
           labels={contextLabels}
-          edited={row.review?.context}
-          prefix="context"
+          values={draft.context}
+          onEdit={(key, value) => {
+            setDraft({ ...draft, context: { ...draft.context, [key]: value } });
+            markChanged();
+          }}
         />
-        {result.medicines.map(({ fields, rawLine, sourceLine }, index) => (
-          <section
-            key={index}
-            className="grid gap-3 border-t border-input pt-4"
-          >
-            <h4 className="font-semibold">Medicine {index + 1}</h4>
-            {rawLine && (
-              <p className="whitespace-pre-wrap text-sm text-muted-foreground">
-                {sourceLine ? `Line ${sourceLine} · ` : ""}
-                {rawLine}
-              </p>
-            )}
-            <ReviewFields
-              fields={fields}
-              labels={medicineLabels}
-              edited={row.review?.medicines[index]}
-              prefix={`medicine-${index}`}
-            />
-            <MedicineCandidates
-              prefix={`medicine-${index}`}
-              uncertainName={
-                !row.review && fields.name.status === "needs_review"
-                  ? fields.name.raw
-                  : null
-              }
-            />
-          </section>
-        ))}
+        {result.medicines.map(({ fields, rawLine, sourceLine }, index) => {
+          const values = draft.medicines[index];
+          if (!values) return null;
+          const normalized = cleanValues(values);
+          const decisions = currentVerification(
+            normalized,
+            verification[index],
+          );
+          return (
+            <section
+              key={index}
+              className="grid gap-3 border-t border-input pt-4"
+            >
+              <h4 className="font-semibold">Medicine {index + 1}</h4>
+              {rawLine && (
+                <p className="whitespace-pre-wrap text-sm text-muted-foreground">
+                  {sourceLine ? `Line ${sourceLine} · ` : ""}
+                  {rawLine}
+                </p>
+              )}
+              <ReviewFields
+                fields={fields}
+                labels={medicineLabels}
+                values={values}
+                decisions={decisions.fields}
+                onEdit={(key, value) => editMedicine(index, key, value)}
+                onDecision={(key, choice) => verifyField(index, key, choice)}
+              />
+              <MedicineCandidates
+                values={normalized}
+                searchName={catalogSearchName(normalized, fields.name)}
+                choice={decisions.catalog}
+                onChoice={(choice) => verifyCatalog(index, choice)}
+              />
+            </section>
+          );
+        })}
         {result.medicines.length === 0 && (
           <p className="text-sm text-muted-foreground">
             No medicine lines were readable.
@@ -204,9 +316,9 @@ function PhotoReview({
           >
             {saving ? "Saving review…" : "Save review"}
           </button>
-          {row.reviewed_at && (
+          {(dirty || row.reviewed_at) && (
             <span role="status" className="text-sm text-muted-foreground">
-              Review saved
+              {dirty ? "Unsaved changes" : "Review saved"}
             </span>
           )}
         </div>

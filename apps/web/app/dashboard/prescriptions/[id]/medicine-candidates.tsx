@@ -1,12 +1,19 @@
 "use client";
 
-import { useState, type MouseEvent } from "react";
+import { useState } from "react";
 import type {
   CatalogIngredient,
   MatchEvidence,
   MedicineSearchInput,
   RankedMedicine,
 } from "@/lib/medicines/catalog-types";
+import {
+  hasCatalogConflict,
+  sameCatalogInput,
+  verificationInput,
+  type CatalogDecision,
+  type ReviewMedicine,
+} from "@/lib/prescriptions/verification";
 
 function ingredientLabel(ingredient: CatalogIngredient) {
   const {
@@ -44,36 +51,39 @@ const nameLabels = {
 };
 
 export function MedicineCandidates({
-  prefix,
-  uncertainName,
+  values,
+  searchName,
+  choice,
+  onChoice,
 }: {
-  prefix: string;
-  uncertainName?: string | null;
+  values: ReviewMedicine;
+  searchName: string | null;
+  choice: CatalogDecision | null;
+  onChoice: (choice: CatalogDecision) => void;
 }) {
-  const [searched, setSearched] = useState<MedicineSearchInput | null>(null);
+  const input = verificationInput(values);
+  const [searchResult, setSearchResult] = useState<{
+    query: MedicineSearchInput;
+    input: ReturnType<typeof verificationInput>;
+  } | null>(null);
   const [candidates, setCandidates] = useState<RankedMedicine[]>([]);
   const [error, setError] = useState("");
   const [pending, setPending] = useState(false);
+  const searched =
+    searchResult && sameCatalogInput(searchResult.input, input)
+      ? searchResult.query
+      : null;
 
-  async function search(event: MouseEvent<HTMLButtonElement>) {
-    const form = event.currentTarget.form;
-    if (!form || pending) return;
+  async function search() {
+    if (pending) return;
 
-    const data = new FormData(form);
-    const field = (name: string) =>
-      String(data.get(`${prefix}-${name}`) ?? "").trim();
-    const input = {
-      name: field("name") || uncertainName?.trim() || "",
-      strength: field("strength") || null,
-      dosageForm: field("dosageForm") || null,
-    };
-
-    setSearched(null);
+    setSearchResult(null);
     setCandidates([]);
-    if (!input.name) {
+    if (!searchName) {
       setError("Enter the medicine name or check it on the packaging.");
       return;
     }
+    const query = { ...input, name: searchName };
 
     setPending(true);
     setError("");
@@ -81,14 +91,14 @@ export function MedicineCandidates({
       const response = await fetch("/api/medicines/search", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(input),
+        body: JSON.stringify(query),
       });
       const result = await response.json();
       if (!response.ok || !Array.isArray(result.candidates)) {
         setError(result.error ?? "Could not search the catalog. Try again.");
         return;
       }
-      setSearched(input);
+      setSearchResult({ query, input });
       setCandidates(result.candidates);
     } catch {
       setError("Could not search the catalog. Try again.");
@@ -99,7 +109,7 @@ export function MedicineCandidates({
 
   return (
     <div className="grid gap-3">
-      <div>
+      <div className="flex flex-wrap gap-2">
         <button
           type="button"
           onClick={search}
@@ -108,7 +118,27 @@ export function MedicineCandidates({
         >
           {pending ? "Searching catalog…" : "Find catalog matches"}
         </button>
+        <button
+          type="button"
+          aria-pressed={choice?.status === "not_sure"}
+          onClick={() => onChoice({ status: "not_sure", input })}
+          className="rounded-md border border-input px-3 py-2 text-sm font-medium aria-pressed:bg-muted"
+        >
+          Match not sure / पता नहीं
+        </button>
       </div>
+      <p role="status" className="text-sm text-muted-foreground">
+        {choice?.status === "confirmed"
+          ? `Selected catalog match: ${choice.productName ?? choice.medicineId}`
+          : choice?.status === "not_sure"
+            ? "Catalog match marked Not sure"
+            : "Catalog match needs review"}
+      </p>
+      {searchResult && !searched && (
+        <p className="text-sm text-muted-foreground">
+          The medicine details changed. Search again to see matches.
+        </p>
+      )}
       {error && (
         <p role="alert" className="text-sm text-destructive">
           {error}
@@ -152,6 +182,27 @@ export function MedicineCandidates({
                       .filter(Boolean)
                       .join(" · ")}
                   </p>
+                  <button
+                    type="button"
+                    aria-pressed={
+                      choice?.status === "confirmed" &&
+                      choice.medicineId === candidate.id
+                    }
+                    disabled={hasCatalogConflict(candidate)}
+                    onClick={() =>
+                      onChoice({
+                        status: "confirmed",
+                        input,
+                        medicineId: candidate.id,
+                        productName: candidate.name,
+                      })
+                    }
+                    className="mt-1 w-fit rounded-md border border-input px-3 py-2 font-medium text-teal-800 hover:bg-muted disabled:opacity-50 aria-pressed:bg-muted"
+                  >
+                    {hasCatalogConflict(candidate)
+                      ? "Does not match the written details"
+                      : "Confirm this match"}
+                  </button>
                 </li>
               ))}
             </ul>

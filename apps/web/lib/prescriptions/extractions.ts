@@ -4,10 +4,11 @@ import type {
   PrescriptionExtraction,
   PrescriptionReview,
 } from "./extraction-schema";
+import type { MedicineVerification } from "./verification";
 
 const table = "prescription_photo_extractions";
 const columns =
-  "position,status,attempt_id,lease_until,result,review,reviewed_at";
+  "position,status,attempt_id,lease_until,result,review,reviewed_at,verification";
 const leaseMs = 120_000;
 
 export type ExtractionRow = {
@@ -18,6 +19,7 @@ export type ExtractionRow = {
   result: PrescriptionExtraction | null;
   review: PrescriptionReview | null;
   reviewed_at: string | null;
+  verification: MedicineVerification[] | null;
 };
 
 type PhotoKey = { userId: string; batchId: string; position: number };
@@ -132,11 +134,15 @@ export function savePrescriptionReview(
   supabase: SupabaseServerClient,
   key: PhotoKey,
   review: PrescriptionReview,
+  verification: MedicineVerification[],
   previousReview: string | null,
 ) {
+  const reviewedAt = new Date(
+    Math.max(Date.now(), previousReview ? Date.parse(previousReview) + 1 : 0),
+  ).toISOString();
   const update = supabase
     .from(table)
-    .update({ review, reviewed_at: new Date().toISOString() })
+    .update({ review, verification, reviewed_at: reviewedAt })
     .eq("user_id", key.userId)
     .eq("batch_id", key.batchId)
     .eq("position", key.position)

@@ -15,6 +15,8 @@ import {
   PRESCRIPTION_BUCKET,
 } from "@/lib/prescriptions/photos";
 import { isSameOrigin } from "@/lib/prescriptions/requests";
+import { resolveVerification } from "@/lib/prescriptions/resolve-verification";
+import { verificationSchema } from "@/lib/prescriptions/verification";
 
 export const maxDuration = 90;
 type RouteContext = { params: Promise<{ id: string; position: string }> };
@@ -187,11 +189,35 @@ export async function PATCH(request: Request, context: RouteContext) {
     );
   }
 
+  const previous = existing.data.verification ?? [];
+  const submitted = verificationSchema.optional().safeParse(body.verification);
+  if (
+    !submitted.success ||
+    (submitted.data && submitted.data.length !== review.data.medicines.length)
+  ) {
+    return json(
+      { error: "Check the verification choices and try again." },
+      400,
+    );
+  }
+
+  const verification = await resolveVerification(
+    photo.supabase,
+    existing.data.result,
+    review.data,
+    submitted.data ?? previous,
+    previous,
+  );
+  if ("error" in verification) {
+    return json({ error: verification.error }, verification.status);
+  }
+
   const saved = await savePrescriptionReview(
     photo.supabase,
     photo.key,
     review.data,
-    body.reviewedAt,
+    verification.verified,
+    existing.data.reviewed_at,
   );
   if (saved.error)
     return json({ error: "Could not save your review. Try again." }, 503);

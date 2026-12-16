@@ -34,6 +34,8 @@ Open a saved upload and select **Extract details**. The server sends each photo 
 
 Apply `database/006_medicine_catalog_search.sql` after the catalog and search-index migrations. Within a prescription review, select **Find catalog matches** on a medicine to see candidates and active ingredients. The search uses the current name, strength, and dosage form from that row. Matches are suggestions for review.
 
+Apply `database/007_prescription_verification.sql` to save verification choices. For each medicine, confirm the catalog match and the written name, strength, quantity per dose, and frequency separately, or choose **Not sure**. Select **Save review** to store the choices. Editing a confirmed value clears that confirmation. Editing the name, strength, or dosage form also clears the catalog match for that medicine.
+
 ## Workspace commands
 
 Run `bun run build`, `bun run lint`, or `bun run check-types` from the root to check all workspaces.
