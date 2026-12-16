@@ -1,0 +1,13 @@
+BEGIN;
+CREATE EXTENSION IF NOT EXISTS pg_trgm WITH SCHEMA extensions;
+SET LOCAL search_path = medical, extensions, public;
+CREATE INDEX IF NOT EXISTS medicine_name_idx ON medical.medicines(normalized_name);
+CREATE INDEX IF NOT EXISTS medicine_name_trgm_idx ON medical.medicines USING gin(normalized_name gin_trgm_ops);
+CREATE INDEX IF NOT EXISTS composition_ingredient_idx ON medical.medicine_ingredients(ingredient_id);
+CREATE INDEX IF NOT EXISTS interaction_b_idx ON medical.drug_interactions(ingredient_b_id);
+CREATE INDEX IF NOT EXISTS dose_ingredient_idx ON medical.ingredient_dose_limits(ingredient_id);
+ANALYZE medical.ingredients;
+ANALYZE medical.medicines;
+ANALYZE medical.medicine_ingredients;
+ANALYZE medical.drug_interactions;
+COMMIT;
