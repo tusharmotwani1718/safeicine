@@ -30,6 +30,10 @@ Apply `database/005_prescription_extraction.sql` to the Supabase project. Set `O
 
 Open a saved upload and select **Extract details**. The server sends each photo to OpenAI for transcription and saves the result with that photo. You can correct extracted fields and leave uncertain values blank. Saved reviews are stored alongside the original transcription.
 
+## Medicine catalog search
+
+Apply `database/006_medicine_catalog_search.sql` after the catalog and search-index migrations. Within a prescription review, select **Find catalog matches** on a medicine to see candidates and active ingredients. The search uses the current name, strength, and dosage form from that row. Matches are suggestions for review.
+
 ## Workspace commands
 
 Run `bun run build`, `bun run lint`, or `bun run check-types` from the root to check all workspaces.

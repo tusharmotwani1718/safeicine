@@ -7,6 +7,7 @@ import {
   type ExtractedField,
 } from "@/lib/prescriptions/extraction-schema";
 import type { ExtractionRow } from "@/lib/prescriptions/extractions";
+import { MedicineCandidates } from "./medicine-candidates";
 
 function endpoint(batchId: string, position: number) {
   return `/api/prescriptions/${batchId}/photos/${position}/extraction`;
@@ -170,6 +171,14 @@ function PhotoReview({
               labels={medicineLabels}
               edited={row.review?.medicines[index]}
               prefix={`medicine-${index}`}
+            />
+            <MedicineCandidates
+              prefix={`medicine-${index}`}
+              uncertainName={
+                !row.review && fields.name.status === "needs_review"
+                  ? fields.name.raw
+                  : null
+              }
             />
           </section>
         ))}
