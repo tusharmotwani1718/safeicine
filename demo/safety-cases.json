@@ -1,0 +1,76 @@
+{
+  "version": 1,
+  "purpose": "Synthetic inputs and expected outputs for testing safety checks. Recorded amounts are test values, not treatment instructions.",
+  "cases": [
+    {
+      "id": "duplicate-paracetamol-and-above-label-reference",
+      "patient": {
+        "ageYears": 45,
+        "adultLabelApplicabilityConfirmedForTest": true
+      },
+      "medicines": [
+        {
+          "catalogName": "Dolo 650 Tablet",
+          "status": "taking",
+          "oralTabletsPer24h": 3
+        },
+        {
+          "catalogName": "Crocin Advance Tablet",
+          "status": "taking",
+          "oralTabletsPer24h": 5
+        }
+      ],
+      "expected": {
+        "duplicateIngredients": ["paracetamol"],
+        "doseLimit": {
+          "ingredient": "paracetamol",
+          "ruleKey": "crocin-advance-adult-oral-paracetamol-24h",
+          "knownAmountMgPer24h": 4450,
+          "labelReferenceMgPer24h": 4000,
+          "outcome": "above_label_reference"
+        }
+      },
+      "variation": {
+        "change": {
+          "catalogName": "Dolo 650 Tablet",
+          "oralTabletsPer24h": null
+        },
+        "expected": {
+          "duplicateIngredients": ["paracetamol"],
+          "doseLimitOutcome": "could_not_assess"
+        }
+      }
+    },
+    {
+      "id": "interaction-via-combination-tablet",
+      "medicines": [
+        { "catalogName": "Eliquis 5mg Tablet", "status": "taking" },
+        { "catalogName": "Combiflam Tablet", "status": "taking" }
+      ],
+      "expected": {
+        "interactions": [
+          { "ingredients": ["apixaban", "ibuprofen"], "severity": "major" }
+        ]
+      }
+    },
+    {
+      "id": "rifampicin-and-apixaban-current-list",
+      "medicines": [
+        { "catalogName": "Eliquis 5mg Tablet", "status": "taking" },
+        { "catalogName": "R-Cin 300 Capsule", "status": "taking" }
+      ],
+      "expected": {
+        "interactions": [
+          { "ingredients": ["apixaban", "rifampicin"], "severity": "major" }
+        ]
+      },
+      "variation": {
+        "change": {
+          "catalogName": "R-Cin 300 Capsule",
+          "status": "not_taking"
+        },
+        "expected": { "interactions": [] }
+      }
+    }
+  ]
+}

@@ -1,13 +1,76 @@
-import { OUT, readCsv } from './utils/csv';
-type Row = Record<string,string>;
-const i=await readCsv<Row>(`${OUT}/ingredients.csv`), m=await readCsv<Row>(`${OUT}/medicines.csv`), c=await readCsv<Row>(`${OUT}/medicine_ingredients.csv`), d=await readCsv<Row>(`${OUT}/drug_interactions.csv`);
-const ii=new Set(i.map(x=>x.id)), mi=new Set(m.map(x=>x.id));
-function assert(ok: boolean, msg:string) { if(!ok) throw Error(msg); }
-assert(ii.size===i.length && mi.size===m.length,'Duplicate ID');
-assert(new Set(i.map(x=>x.normalized_name)).size===i.length,'Duplicate ingredient name');
-assert(new Set(c.map(x=>`${x.medicine_id}:${x.composition_position}`)).size===c.length,'Duplicate composition');
-assert(new Set(d.map(x=>`${x.ingredient_a_id}:${x.ingredient_b_id}`)).size===d.length,'Duplicate pair');
-for(const x of c) assert(mi.has(x.medicine_id)&&(!x.ingredient_id||ii.has(x.ingredient_id)),'Broken composition FK');
-for(const x of d) assert(ii.has(x.ingredient_a_id)&&ii.has(x.ingredient_b_id)&&Number(x.ingredient_a_id)<Number(x.ingredient_b_id),'Invalid pair');
-assert(m.length===253973 && c.length===366144 && d.length===160235,'Unexpected counts for supplied snapshot');
-console.log('Validation passed', {ingredients:i.length,medicines:m.length,compositions:c.length,interactions:d.length});
+import { OUT, readCsv } from "./utils/csv";
+import { canonicalIngredient } from "./utils/ingredient-aliases";
+
+type Row = Record<string, string>;
+
+const [ingredients, medicines, compositions, interactions] = await Promise.all([
+  readCsv<Row>(`${OUT}/ingredients.csv`),
+  readCsv<Row>(`${OUT}/medicines.csv`),
+  readCsv<Row>(`${OUT}/medicine_ingredients.csv`),
+  readCsv<Row>(`${OUT}/drug_interactions.csv`),
+]);
+const ingredientIds = new Set(ingredients.map(({ id }) => id));
+const medicineIds = new Set(medicines.map(({ id }) => id));
+
+function assert(ok: boolean, message: string) {
+  if (!ok) throw new Error(message);
+}
+
+assert(
+  ingredientIds.size === ingredients.length &&
+    medicineIds.size === medicines.length,
+  "Duplicate ID",
+);
+assert(
+  new Set(ingredients.map(({ normalized_name }) => normalized_name)).size ===
+    ingredients.length,
+  "Duplicate ingredient name",
+);
+assert(
+  new Set(
+    compositions.map((row) => `${row.medicine_id}:${row.composition_position}`),
+  ).size === compositions.length,
+  "Duplicate composition",
+);
+assert(
+  new Set(
+    interactions.map((row) => `${row.ingredient_a_id}:${row.ingredient_b_id}`),
+  ).size === interactions.length,
+  "Duplicate pair",
+);
+
+for (const ingredient of ingredients) {
+  const name = ingredient.normalized_name!;
+  assert(
+    canonicalIngredient(ingredient.name!, name).normalizedName === name,
+    `Non-canonical ingredient ${name}`,
+  );
+}
+for (const row of compositions) {
+  assert(
+    medicineIds.has(row.medicine_id!) &&
+      (!row.ingredient_id || ingredientIds.has(row.ingredient_id)),
+    "Broken composition reference",
+  );
+}
+for (const row of interactions) {
+  assert(
+    ingredientIds.has(row.ingredient_a_id!) &&
+      ingredientIds.has(row.ingredient_b_id!) &&
+      Number(row.ingredient_a_id) < Number(row.ingredient_b_id),
+    "Invalid pair",
+  );
+}
+
+assert(
+  medicines.length === 253973 &&
+    compositions.length === 366144 &&
+    interactions.length === 160235,
+  "Unexpected counts for supplied snapshot",
+);
+console.log("Validation passed", {
+  ingredients: ingredients.length,
+  medicines: medicines.length,
+  compositions: compositions.length,
+  interactions: interactions.length,
+});

@@ -40,6 +40,21 @@ Apply `database/007_prescription_verification.sql` to save verification choices.
 
 Apply `database/008_current_medications.sql` after the prescription verification migration. From the dashboard, open **Current medicines**, record whether each prescription medicine is still being taken, and add any over-the-counter or other missing medicines. Choose **Not sure** if a status is unresolved. Select **Confirm current list** after reviewing the available rows. Changes to medicines or their status reopen the list for confirmation.
 
+## Catalog imports and safety demo data
+
+For a fresh catalog, apply `database/001_medical_catalog.sql`, then run the normalization scripts in order and import the generated CSVs:
+
+```sh
+bun scripts/normalize-ddinter.ts
+bun scripts/normalize-medicines.ts
+bun scripts/validate.ts
+psql "$DATABASE_URL" -f scripts/ingest.sql
+```
+
+Apply the remaining migrations in order. For a catalog that already contains medicine data, apply migrations `009` and `010` directly. The alias migration keeps the DDInter-linked ingredient IDs, records the retired aliases, and updates the references without altering each product’s original composition text.
+
+[Safety demo cases](demo/safety-cases.json) contains synthetic inputs and expected results for a paracetamol duplicate and dose flag, an interaction involving a combination tablet, and a rifampicin interaction that drops out when it is no longer marked as Taking. Migration `010` stores the India-specific Crocin Advance dose reference and the two sourced interaction explanations. The Crocin reference applies to that formulation and the stated population.
+
 ## Workspace commands
 
 Run `bun run build`, `bun run lint`, or `bun run check-types` from the root to check all workspaces.
