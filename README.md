@@ -18,6 +18,12 @@ Visit [the web app](http://localhost:3001) to create an account and open the pro
 
 For migrations or catalog imports with `psql`, the root `.env.example` shows the `DATABASE_URL` format. Keep the real connection string in your local `.env`.
 
+## Prescription uploads
+
+Apply `database/003_prescription_uploads.sql` to the same Supabase project used for Auth. Run it in the Supabase SQL Editor, or with `psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/003_prescription_uploads.sql`. This creates the private `prescription-images` bucket and the saved-uploads table.
+
+From the signed-in dashboard, choose or take 2–4 JPEG, PNG, or WebP photos, up to 6 MB each. Saved uploads can be reopened from the dashboard. The web server forwards the photos to Supabase, so deployments must allow multipart requests of up to about 25 MB.
+
 ## Workspace commands
 
 Run `bun run build`, `bun run lint`, or `bun run check-types` from the root to check all workspaces.

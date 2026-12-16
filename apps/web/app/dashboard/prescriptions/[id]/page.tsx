@@ -1,0 +1,88 @@
+import type { Metadata } from "next";
+import Image from "next/image";
+import Link from "next/link";
+import { notFound, redirect } from "next/navigation";
+import {
+  formatUploadDate,
+  getBatch,
+  getPrescriptionSession,
+} from "@/lib/prescriptions/batches";
+import { isUuid } from "@/lib/prescriptions/photos";
+
+export const metadata: Metadata = {
+  title: "Saved prescription photos | Safeicine",
+};
+
+export default async function SavedPrescriptionPage({
+  params,
+}: {
+  params: Promise<{ id: string }>;
+}) {
+  const { id } = await params;
+  const session = await getPrescriptionSession();
+  if (!session) redirect("/sign-in");
+  if (!isUuid(id)) notFound();
+
+  const { data: batch, error } = await getBatch(
+    session.supabase,
+    session.userId,
+    id,
+  );
+  if (!error && !batch) notFound();
+
+  return (
+    <main className="mx-auto max-w-3xl px-6 py-10 sm:py-14">
+      <Link
+        href="/dashboard"
+        className="text-sm font-medium text-teal-800 underline underline-offset-4"
+      >
+        Back to prescriptions
+      </Link>
+      <h1 className="mt-5 text-3xl font-semibold tracking-tight">
+        Saved photos
+      </h1>
+      {error || !batch ? (
+        <p role="alert" className="mt-4 text-sm text-destructive">
+          Could not load this upload. Refresh the page to try again.
+        </p>
+      ) : (
+        <>
+          <time
+            dateTime={batch.created_at}
+            className="mt-2 block text-sm text-muted-foreground"
+          >
+            {formatUploadDate(batch.created_at)}
+          </time>
+          <ol className="mt-6 grid gap-4 sm:grid-cols-2">
+            {batch.photo_extensions.map((_, index) => {
+              const position = index + 1;
+              const imageUrl = `/api/prescriptions/${id}/photos/${position}`;
+
+              return (
+                <li key={position}>
+                  <a
+                    href={imageUrl}
+                    className="block overflow-hidden rounded-xl border border-input focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-700"
+                  >
+                    <div className="relative aspect-[4/3] bg-muted">
+                      <Image
+                        src={imageUrl}
+                        alt={`Prescription photo ${position}`}
+                        fill
+                        unoptimized
+                        className="object-contain"
+                      />
+                    </div>
+                    <span className="block px-4 py-3 text-sm font-medium text-teal-800">
+                      Open photo {position}
+                    </span>
+                  </a>
+                </li>
+              );
+            })}
+          </ol>
+        </>
+      )}
+    </main>
+  );
+}

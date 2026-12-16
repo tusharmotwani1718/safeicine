@@ -7,7 +7,7 @@ export function SignOutForm() {
   const [state, action, pending] = useActionState(signOut, {});
 
   return (
-    <form action={action} className="mt-6 grid justify-items-start gap-3">
+    <form action={action} className="grid justify-items-start gap-3">
       <button
         type="submit"
         disabled={pending}
