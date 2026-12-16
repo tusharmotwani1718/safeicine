@@ -14,7 +14,7 @@ Combinations from different prescriptions can be risky, which go unnoticed while
 These are the features we mainly have to build for:
 
 Must-haves (the working product is judged on these)
-- Take photos of 2–4 prescriptions (printed and handwritten) and extract each medicine: brand, strength, dose and frequency.
+- Take photos of one or more prescriptions (printed and handwritten) and extract each medicine: brand, strength, dose and frequency.
 - Map every Indian brand name to its salt(s) (e.g. Dolo 650 → paracetamol 650 mg) and detect duplicate salts across prescriptions.
 - Flag drug–drug interactions and daily-dose limits exceeded (e.g. total paracetamol over 4 g/day), with severity and a plain-language reason.
 - Never guess: when an extraction is uncertain, show the crop of the image and ask the user to confirm instead of silently picking.

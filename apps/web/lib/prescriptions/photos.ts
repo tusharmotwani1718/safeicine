@@ -1,8 +1,5 @@
 export const PRESCRIPTION_BUCKET = "prescription-images";
-export const MIN_PHOTOS = 2;
-export const MAX_PHOTOS = 4;
 export const MAX_PHOTO_BYTES = 6 * 1024 * 1024;
-export const MAX_UPLOAD_BYTES = MAX_PHOTOS * MAX_PHOTO_BYTES + 64 * 1024;
 
 export const PHOTO_TYPES = {
   jpg: "image/jpeg",
@@ -11,6 +8,10 @@ export const PHOTO_TYPES = {
 } as const;
 
 export type PhotoExtension = keyof typeof PHOTO_TYPES;
+
+export function isPhotoExtension(value: unknown): value is PhotoExtension {
+  return typeof value === "string" && Object.hasOwn(PHOTO_TYPES, value);
+}
 
 const signatures = {
   jpg: [0xff, 0xd8, 0xff],

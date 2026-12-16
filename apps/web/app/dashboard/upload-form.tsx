@@ -3,10 +3,10 @@
 import { useRouter } from "next/navigation";
 import { useRef, useState, type ChangeEvent, type FormEvent } from "react";
 import {
+  isPhotoExtension,
   MAX_PHOTO_BYTES,
-  MAX_PHOTOS,
-  MIN_PHOTOS,
   PHOTO_TYPES,
+  type PhotoExtension,
 } from "@/lib/prescriptions/photos";
 
 const acceptedTypes = Object.values(PHOTO_TYPES).join(",");
@@ -18,18 +18,28 @@ export function UploadForm() {
   const [files, setFiles] = useState<File[]>([]);
   const [error, setError] = useState("");
   const [pending, setPending] = useState(false);
-  const batchId = useRef<string | null>(null);
+  const [uploadedCount, setUploadedCount] = useState(0);
+  const draft = useRef<{ id: string; extensions: PhotoExtension[] } | null>(
+    null,
+  );
   const submitting = useRef(false);
+
+  function discardDraft() {
+    const previous = draft.current;
+    draft.current = null;
+    setUploadedCount(0);
+    // A failed final response can still represent a saved batch.
+    if (previous && previous.extensions.length < files.length) {
+      void fetch(`/api/prescriptions?batchId=${previous.id}`, {
+        method: "DELETE",
+      }).catch(() => {});
+    }
+  }
 
   function addFiles(event: ChangeEvent<HTMLInputElement>) {
     const selected = Array.from(event.currentTarget.files ?? []);
     event.currentTarget.value = "";
     if (!selected.length) return;
-
-    if (files.length + selected.length > MAX_PHOTOS) {
-      setError("You can add up to 4 photos per upload.");
-      return;
-    }
 
     if (
       selected.some((file) => file.size === 0 || file.size > MAX_PHOTO_BYTES)
@@ -38,50 +48,70 @@ export function UploadForm() {
       return;
     }
 
-    batchId.current = null;
+    discardDraft();
     setFiles([...files, ...selected]);
     setError("");
   }
 
   function removePhoto(index: number) {
-    batchId.current = null;
+    discardDraft();
     setFiles(files.filter((_, position) => position !== index));
     setError("");
   }
 
   async function upload(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (submitting.current || files.length < MIN_PHOTOS) return;
+    if (submitting.current || !files.length) return;
 
     submitting.current = true;
     setPending(true);
     setError("");
 
     try {
-      batchId.current ??= crypto.randomUUID();
-      const body = new FormData();
-      body.append("batchId", batchId.current);
-      for (const file of files)
-        body.append("photos", file, "prescription-photo");
+      const attempt = (draft.current ??= {
+        id: crypto.randomUUID(),
+        extensions: [],
+      });
+      for (const [index, file] of files.entries()) {
+        if (index < attempt.extensions.length) continue;
+
+        const body = new FormData();
+        body.append("batchId", attempt.id);
+        body.append("position", String(index + 1));
+        body.append("photo", file, "prescription-photo");
+        const response = await fetch("/api/prescriptions", {
+          method: "PUT",
+          body,
+        });
+        const result = await response.json().catch(() => null);
+        if (!response.ok || !isPhotoExtension(result?.extension)) {
+          const reason =
+            response.status === 413
+              ? "This photo is too large for the server."
+              : (result?.error ?? "Could not upload this photo. Try again.");
+          setError(`Photo ${index + 1}: ${reason}`);
+          return;
+        }
+
+        attempt.extensions.push(result.extension);
+        setUploadedCount(attempt.extensions.length);
+      }
 
       const response = await fetch("/api/prescriptions", {
         method: "POST",
-        body,
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          batchId: attempt.id,
+          extensions: attempt.extensions,
+        }),
       });
-      if (response.status === 413) {
-        setError(
-          "The upload was too large. Choose smaller photos and try again.",
-        );
+      const result = await response.json().catch(() => null);
+      if (!response.ok || result?.id !== attempt.id) {
+        setError(result?.error ?? "Could not save the upload. Try again.");
         return;
       }
 
-      const result = (await response.json()) as { id?: string; error?: string };
-      if (!response.ok || !result.id) {
-        setError(result.error ?? "Could not save the upload. Try again.");
-        return;
-      }
-
-      router.push(`/dashboard/prescriptions/${result.id}`);
+      router.push(`/dashboard/prescriptions/${attempt.id}`);
       router.refresh();
     } catch {
       setError(
@@ -106,7 +136,6 @@ export function UploadForm() {
               accept={acceptedTypes}
               onChange={addFiles}
               className="sr-only"
-              disabled={files.length === MAX_PHOTOS}
             />
           </label>
           <label className={pickerClass}>
@@ -117,7 +146,6 @@ export function UploadForm() {
               capture="environment"
               onChange={addFiles}
               className="sr-only"
-              disabled={files.length === MAX_PHOTOS}
             />
           </label>
         </div>
@@ -150,13 +178,19 @@ export function UploadForm() {
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
           <button
             type="submit"
-            disabled={files.length < MIN_PHOTOS}
+            disabled={!files.length}
             className="rounded-lg bg-teal-800 px-4 py-2.5 font-medium text-white enabled:hover:bg-teal-900 disabled:opacity-50"
           >
-            {pending ? "Uploading photos…" : "Save photos"}
+            {pending
+              ? uploadedCount === files.length
+                ? "Saving upload…"
+                : "Uploading photos…"
+              : "Save photos"}
           </button>
           <span role="status" className="text-sm text-muted-foreground">
-            {files.length} of {MAX_PHOTOS} photos selected
+            {pending
+              ? `${uploadedCount} of ${files.length} uploaded`
+              : `${files.length} ${files.length === 1 ? "photo" : "photos"} selected`}
           </span>
         </div>
       </fieldset>

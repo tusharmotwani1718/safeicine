@@ -20,9 +20,9 @@ For migrations or catalog imports with `psql`, the root `.env.example` shows the
 
 ## Prescription uploads
 
-Apply `database/003_prescription_uploads.sql` to the same Supabase project used for Auth. Run it in the Supabase SQL Editor, or with `psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/003_prescription_uploads.sql`. This creates the private `prescription-images` bucket and the saved-uploads table.
+Apply `database/003_prescription_uploads.sql` and `database/004_prescription_photo_count.sql` in order to the same Supabase project used for Auth. Run each pending migration in the Supabase SQL Editor or with `psql`. The migrations set up the private `prescription-images` bucket and the saved-uploads table.
 
-From the signed-in dashboard, choose or take 2–4 JPEG, PNG, or WebP photos, up to 6 MB each. Saved uploads can be reopened from the dashboard. The web server forwards the photos to Supabase, so deployments must allow multipart requests of up to about 25 MB.
+From the signed-in dashboard, choose or take one or more JPEG, PNG, or WebP photos, up to 6 MB each. The app sends each photo separately and saves them together in one upload. Saved uploads can be reopened from the dashboard.
 
 ## Workspace commands
 

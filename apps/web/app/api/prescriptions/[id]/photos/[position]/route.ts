@@ -1,7 +1,6 @@
 import { getBatch, getPrescriptionSession } from "@/lib/prescriptions/batches";
 import {
   isUuid,
-  MAX_PHOTOS,
   PHOTO_TYPES,
   photoPath,
   PRESCRIPTION_BUCKET,
@@ -18,9 +17,8 @@ export async function GET(
   if (
     !isUuid(id) ||
     String(photoNumber) !== position ||
-    !Number.isInteger(photoNumber) ||
-    photoNumber < 1 ||
-    photoNumber > MAX_PHOTOS
+    !Number.isSafeInteger(photoNumber) ||
+    photoNumber < 1
   ) {
     return new Response(null, { status: 404, headers: privateHeaders });
   }

@@ -60,7 +60,7 @@ export default async function DashboardPage({
           Upload prescriptions
         </h2>
         <p className="mb-5 mt-1 text-sm text-muted-foreground">
-          Add 2–4 photos. JPEG, PNG, or WebP, up to 6 MB each.
+          Add one or more photos. JPEG, PNG, or WebP, up to 6 MB each.
         </p>
         <UploadForm />
       </section>
@@ -87,7 +87,10 @@ export default async function DashboardPage({
                         {formatUploadDate(batch.created_at)}
                       </time>
                       <span className="text-sm text-muted-foreground">
-                        {batch.photo_extensions.length} photos
+                        {batch.photo_extensions.length}{" "}
+                        {batch.photo_extensions.length === 1
+                          ? "photo"
+                          : "photos"}
                       </span>
                     </Link>
                   </li>
