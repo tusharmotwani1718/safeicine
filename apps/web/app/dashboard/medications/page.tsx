@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import type { ReactNode } from "react";
 import { getMedicationList } from "@/lib/medications/store";
 import { getDailySchedule } from "@/lib/medications/schedule";
 import {
@@ -10,22 +11,56 @@ import {
 import {
   ConfirmMedicationList,
   ManualMedicationForm,
-  MedicationStatus,
+  MedicationRow,
 } from "./medication-controls";
 import { SafetyCheck } from "./safety-check";
 import { DailySchedule } from "./daily-schedule";
 
 export const metadata: Metadata = { title: "Current medicines | Safeicine" };
 
-function details(values: {
-  strength: string | null;
-  dosageForm: string | null;
-  quantity: string | null;
-  frequency: string | null;
+function MedicineTable({
+  label,
+  children,
+}: {
+  label: string;
+  children: ReactNode;
 }) {
-  return [values.strength, values.dosageForm, values.quantity, values.frequency]
-    .filter(Boolean)
-    .join(" · ");
+  return (
+    <div className="overflow-hidden rounded-xl border border-border bg-card">
+      <table className="w-full table-fixed text-left text-sm">
+        <caption className="sr-only">{label}</caption>
+        <thead className="border-b border-border bg-muted/55 text-xs text-foreground/70">
+          <tr>
+            <th
+              scope="col"
+              className="w-[56%] px-3 py-3 font-medium sm:w-[37%] sm:px-4"
+            >
+              Medicine
+            </th>
+            <th
+              scope="col"
+              className="hidden w-[17%] px-3 py-3 font-medium sm:table-cell"
+            >
+              Per dose
+            </th>
+            <th
+              scope="col"
+              className="hidden w-[20%] px-3 py-3 font-medium sm:table-cell"
+            >
+              Frequency
+            </th>
+            <th
+              scope="col"
+              className="w-[44%] px-3 py-3 font-medium sm:w-[26%] sm:px-4"
+            >
+              Current status
+            </th>
+          </tr>
+        </thead>
+        {children}
+      </table>
+    </div>
+  );
 }
 
 export default async function MedicationsPage() {
@@ -37,7 +72,7 @@ export default async function MedicationsPage() {
   );
 
   return (
-    <main className="mx-auto grid max-w-3xl gap-6 px-6 py-10 sm:py-14">
+    <main className="mx-auto grid max-w-7xl gap-6 px-6 py-10 sm:py-14">
       <header>
         <Link
           href="/dashboard"
@@ -88,66 +123,51 @@ export default async function MedicationsPage() {
             <h2 id="prescribed-title" className="text-lg font-semibold">
               From prescriptions
             </h2>
-            {!list.prescriptions.length && (
+            {list.prescriptions.length === 0 ? (
               <p className="text-sm text-muted-foreground">
                 Extract medicines from your saved prescriptions to review them
                 here.
               </p>
+            ) : (
+              <MedicineTable label="Medicines from prescriptions">
+                {list.prescriptions.map((group) => (
+                  <tbody key={`${group.batchId}-${group.position}`}>
+                    <tr className="border-b border-border bg-muted/30">
+                      <th
+                        scope="rowgroup"
+                        colSpan={4}
+                        className="px-3 py-2.5 text-left sm:px-4"
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+                          <div className="min-w-0">
+                            <p className="font-semibold break-words">
+                              {group.hospital ?? "Saved prescription"}
+                            </p>
+                            <p className="mt-0.5 text-xs font-normal text-foreground/65">
+                              {group.prescriptionDate ??
+                                `Uploaded ${formatUploadDate(group.uploadedAt)}`}{" "}
+                              · Photo {group.position}
+                            </p>
+                          </div>
+                          <Link
+                            href={`/dashboard/prescriptions/${group.batchId}`}
+                            className="shrink-0 text-xs font-medium text-teal-800 underline underline-offset-4"
+                          >
+                            Review prescription
+                          </Link>
+                        </div>
+                      </th>
+                    </tr>
+                    {group.medicines.map((medicine) => (
+                      <MedicationRow
+                        key={medicine.source.index}
+                        medicine={medicine}
+                      />
+                    ))}
+                  </tbody>
+                ))}
+              </MedicineTable>
             )}
-            {list.prescriptions.map((group) => (
-              <section
-                key={`${group.batchId}-${group.position}`}
-                className="overflow-hidden rounded-xl border border-input"
-              >
-                <header className="flex flex-wrap items-center justify-between gap-2 bg-muted/60 px-4 py-3">
-                  <div>
-                    <h3 className="font-semibold">
-                      {group.hospital ?? "Saved prescription"}
-                    </h3>
-                    <p className="text-sm text-muted-foreground">
-                      {group.prescriptionDate ??
-                        `Uploaded ${formatUploadDate(group.uploadedAt)}`}{" "}
-                      · Photo {group.position}
-                    </p>
-                  </div>
-                  <Link
-                    href={`/dashboard/prescriptions/${group.batchId}`}
-                    className="text-sm font-medium text-teal-800 underline underline-offset-4"
-                  >
-                    Review prescription
-                  </Link>
-                </header>
-                <ul className="divide-y">
-                  {group.medicines.map((medicine) => {
-                    const catalog = medicine.verification.catalog;
-                    const name =
-                      (catalog?.status === "confirmed"
-                        ? catalog.productName
-                        : null) ??
-                      medicine.values.name ??
-                      medicine.rawName ??
-                      `Medicine ${medicine.source.index + 1}`;
-                    const written = details(medicine.values);
-                    return (
-                      <li key={medicine.source.index} className="p-4">
-                        <p className="font-semibold">{name}</p>
-                        {written && (
-                          <p className="mt-1 text-sm text-muted-foreground">
-                            Written details · {written}
-                          </p>
-                        )}
-                        {catalog?.status !== "confirmed" && (
-                          <p className="mt-1 text-sm text-muted-foreground">
-                            Catalog match needs review
-                          </p>
-                        )}
-                        <MedicationStatus medicine={medicine} name={name} />
-                      </li>
-                    );
-                  })}
-                </ul>
-              </section>
-            ))}
           </section>
 
           <section aria-labelledby="manual-title" className="grid gap-3">
@@ -165,45 +185,13 @@ export default async function MedicationsPage() {
               <ManualMedicationForm />
             </details>
             {list.manual.length > 0 && (
-              <ul className="divide-y overflow-hidden rounded-xl border border-input">
-                {list.manual.map((medicine) => {
-                  const written = details(medicine.values);
-                  return (
-                    <li
-                      key={medicine.id}
-                      id={`medicine-${medicine.id}`}
-                      className="scroll-mt-6 p-4"
-                    >
-                      <p className="font-semibold">
-                        {medicine.catalogName ?? medicine.values.name}
-                      </p>
-                      {written && (
-                        <p className="mt-1 text-sm text-muted-foreground">
-                          {written}
-                        </p>
-                      )}
-                      {!medicine.catalogId && (
-                        <p className="mt-1 text-sm text-muted-foreground">
-                          Catalog match needs review
-                        </p>
-                      )}
-                      <MedicationStatus
-                        medicine={medicine}
-                        name={medicine.values.name}
-                      />
-                      <details className="mt-3">
-                        <summary className="cursor-pointer text-sm font-medium text-teal-800">
-                          Edit medicine
-                        </summary>
-                        <ManualMedicationForm
-                          key={medicine.version}
-                          medicine={medicine}
-                        />
-                      </details>
-                    </li>
-                  );
-                })}
-              </ul>
+              <MedicineTable label="Other medicines">
+                <tbody>
+                  {list.manual.map((medicine) => (
+                    <MedicationRow key={medicine.id} medicine={medicine} />
+                  ))}
+                </tbody>
+              </MedicineTable>
             )}
           </section>
           <ConfirmMedicationList

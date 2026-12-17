@@ -55,7 +55,14 @@ function useMedicationSave() {
   return { save, pending: sending || refreshing, error };
 }
 
-export function MedicationStatus({
+const statusStyles: Record<UseStatus, string> = {
+  taking: "border-primary/65 bg-primary/25 text-foreground",
+  not_taking: "border-border bg-muted text-foreground/75",
+  not_sure:
+    "border-amber-200 bg-amber-50 text-amber-950 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-200",
+};
+
+function MedicationStatus({
   medicine,
   name,
 }: {
@@ -65,53 +72,139 @@ export function MedicationStatus({
   const { save, pending, error } = useMedicationSave();
 
   return (
-    <div className="mt-3">
-      <div
-        role="group"
+    <div className="grid gap-1">
+      <select
         aria-label={`Current status for ${name}`}
-        className="flex flex-wrap gap-2"
+        value={medicine.status ?? ""}
+        disabled={pending}
+        onChange={(event) => {
+          const status = event.currentTarget.value as UseStatus | "";
+          if (!status || medicine.status === status) return;
+          void save(
+            "source" in medicine
+              ? {
+                  action: "prescription_status",
+                  source: medicine.source,
+                  version: medicine.version,
+                  status,
+                }
+              : {
+                  action: "manual_status",
+                  id: medicine.id,
+                  version: medicine.version,
+                  status,
+                },
+          );
+        }}
+        className={`w-full rounded-md border px-2.5 py-2 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:opacity-60 ${medicine.status ? statusStyles[medicine.status] : "border-dashed border-border bg-background text-foreground/75"}`}
       >
+        <option value="" disabled>
+          Choose status
+        </option>
         {(Object.keys(statusLabels) as UseStatus[]).map((status) => (
-          <button
+          <option
             key={status}
-            type="button"
-            aria-pressed={medicine.status === status}
-            disabled={pending}
-            onClick={() => {
-              if (medicine.status === status) return;
-              void save(
-                "source" in medicine
-                  ? {
-                      action: "prescription_status",
-                      source: medicine.source,
-                      version: medicine.version,
-                      status,
-                    }
-                  : {
-                      action: "manual_status",
-                      id: medicine.id,
-                      version: medicine.version,
-                      status,
-                    },
-              );
-            }}
-            className="rounded-md border border-input px-3 py-2 text-sm font-medium hover:bg-muted disabled:opacity-60 aria-pressed:border-teal-700 aria-pressed:bg-teal-50 aria-pressed:text-teal-900"
+            value={status}
+            className="bg-background text-foreground"
           >
             {statusLabels[status]}
-          </button>
+          </option>
         ))}
-      </div>
+      </select>
       {pending && (
-        <p role="status" className="mt-2 text-sm text-muted-foreground">
-          Saving status…
+        <p role="status" className="text-xs text-foreground/65">
+          Saving…
         </p>
       )}
       {error && (
-        <p role="alert" className="mt-2 text-sm text-destructive">
+        <p role="alert" className="break-words text-xs text-destructive">
           {error}
         </p>
       )}
     </div>
+  );
+}
+
+export function MedicationRow({
+  medicine,
+}: {
+  medicine: PrescriptionMedication | ManualMedication;
+}) {
+  const [editing, setEditing] = useState(false);
+  const manual = "id" in medicine ? medicine : null;
+  const catalog =
+    "verification" in medicine ? medicine.verification.catalog : null;
+  const name =
+    manual?.catalogName ??
+    (catalog?.status === "confirmed" ? catalog.productName : null) ??
+    medicine.values.name ??
+    ("source" in medicine
+      ? (medicine.rawName ?? `Medicine ${medicine.source.index + 1}`)
+      : "Medicine");
+  const catalogConfirmed = manual
+    ? Boolean(manual.catalogId)
+    : catalog?.status === "confirmed";
+  const { strength, dosageForm, quantity, frequency } = medicine.values;
+  const productDetails = [strength, dosageForm].filter(Boolean).join(" · ");
+
+  return (
+    <>
+      <tr
+        id={manual ? `medicine-${manual.id}` : undefined}
+        className="scroll-mt-6 border-b border-border/70 last:border-b-0 hover:bg-muted/35"
+      >
+        <th
+          scope="row"
+          className="px-3 py-3 text-left align-middle font-normal break-words sm:px-4"
+        >
+          <p className="font-semibold leading-snug">{name}</p>
+          {productDetails && (
+            <p className="mt-1 text-xs leading-relaxed text-foreground/65">
+              {productDetails}
+            </p>
+          )}
+          <div className="mt-1 grid gap-0.5 text-xs text-foreground/65 sm:hidden">
+            {quantity && <p>Dose · {quantity}</p>}
+            {frequency && <p>Frequency · {frequency}</p>}
+          </div>
+          {!catalogConfirmed && (
+            <p className="mt-1 text-xs text-amber-800 dark:text-amber-300">
+              Catalog match needs review
+            </p>
+          )}
+          {manual && (
+            <button
+              type="button"
+              aria-expanded={editing}
+              aria-controls={editing ? `edit-medicine-${manual.id}` : undefined}
+              onClick={() => setEditing(!editing)}
+              className="mt-1 cursor-pointer text-xs font-medium text-teal-800 underline underline-offset-2"
+            >
+              {editing ? "Close edit" : "Edit medicine"}
+            </button>
+          )}
+        </th>
+        <td className="hidden px-3 py-3 align-middle break-words text-foreground/75 sm:table-cell">
+          {quantity ?? "—"}
+        </td>
+        <td className="hidden px-3 py-3 align-middle break-words text-foreground/75 sm:table-cell">
+          {frequency ?? "—"}
+        </td>
+        <td className="px-3 py-3 align-middle sm:px-4">
+          <MedicationStatus medicine={medicine} name={name} />
+        </td>
+      </tr>
+      {manual && editing && (
+        <tr
+          id={`edit-medicine-${manual.id}`}
+          className="border-b border-border bg-muted/30"
+        >
+          <td colSpan={4} className="px-4 pb-4 pt-1">
+            <ManualMedicationForm key={manual.version} medicine={manual} />
+          </td>
+        </tr>
+      )}
+    </>
   );
 }
 
