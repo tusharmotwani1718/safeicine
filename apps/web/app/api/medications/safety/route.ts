@@ -3,7 +3,12 @@ import { getMedicationList } from "@/lib/medications/store";
 import type { MedicationList } from "@/lib/medications/types";
 import { getPrescriptionSession } from "@/lib/prescriptions/batches";
 import { isSameOrigin } from "@/lib/prescriptions/requests";
+import { getPatientProfile } from "@/lib/profile/store";
 import { runSafetyChecks } from "@/lib/safety/engine";
+import {
+  explainSafetyFinding,
+  explanationUnavailable,
+} from "@/lib/safety/explanation";
 import {
   retrieveDoseEvidence,
   retrieveInteractionEvidence,
@@ -11,22 +16,25 @@ import {
 import type { SafetyCatalog, SafetyMedicine } from "@/lib/safety/types";
 
 const ingredientName = z.string().trim().min(1).max(120);
-const checkRequest = z.strictObject({
-  snapshot: z.string().regex(/^[a-f0-9]{64}$/),
-  patient: z.strictObject({
-    isAdult: z.boolean().nullable(),
-    needsIndividualLimit: z.boolean().nullable(),
-  }),
-  evidence: z
-    .discriminatedUnion("kind", [
-      z.strictObject({
-        kind: z.literal("interaction"),
-        ingredients: z.tuple([ingredientName, ingredientName]),
-      }),
-      z.strictObject({ kind: z.literal("dose"), ingredient: ingredientName }),
-    ])
-    .optional(),
-});
+const checkRequest = z
+  .strictObject({
+    snapshot: z.string().regex(/^[a-f0-9]{64}$/),
+    patient: z.strictObject({
+      isAdult: z.boolean().nullable(),
+      needsIndividualLimit: z.boolean().nullable(),
+    }),
+    evidence: z
+      .discriminatedUnion("kind", [
+        z.strictObject({
+          kind: z.literal("interaction"),
+          ingredients: z.tuple([ingredientName, ingredientName]),
+        }),
+        z.strictObject({ kind: z.literal("dose"), ingredient: ingredientName }),
+      ])
+      .optional(),
+    explain: z.strictObject({ useProfile: z.boolean() }).optional(),
+  })
+  .refine(({ evidence, explain }) => !explain || Boolean(evidence));
 
 function json(body: object, status = 200) {
   return Response.json(body, {
@@ -97,7 +105,7 @@ export async function POST(request: Request) {
   if (!parsed.success)
     return json({ error: "Could not read the safety check request." }, 400);
 
-  const { snapshot, patient, evidence } = parsed.data;
+  const { snapshot, patient, evidence, explain } = parsed.data;
   const { supabase, userId } = session;
   try {
     const list = await getMedicationList(supabase, userId);
@@ -145,6 +153,7 @@ export async function POST(request: Request) {
 
     // Use only verified catalog data to make public label queries.
     let labelEvidence;
+    let target = evidence;
     if (evidence.kind === "interaction") {
       const [first, second] = evidence.ingredients;
       const interaction = results.interactions.find(
@@ -159,6 +168,7 @@ export async function POST(request: Request) {
       labelEvidence = await retrieveInteractionEvidence(
         interaction.ingredients,
       );
+      target = { kind: "interaction", ingredients: interaction.ingredients };
     } else {
       const products = catalog.products.filter(({ ingredients }) =>
         ingredients.some(
@@ -187,7 +197,49 @@ export async function POST(request: Request) {
     if (!current.confirmedAt || current.snapshot !== snapshot)
       return changedList();
 
-    return json({ ...results, evidence: { ...evidence, ...labelEvidence } });
+    const result = { ...results, evidence: { ...evidence, ...labelEvidence } };
+    if (!explain) return json(result);
+
+    const profileResult = explain.useProfile
+      ? await getPatientProfile(supabase, userId).catch(() => null)
+      : null;
+    if (explain.useProfile && (!profileResult || profileResult.error)) {
+      return json({
+        ...result,
+        explanation: {
+          ...explanationUnavailable(false),
+          text: "Could not read your saved profile for this explanation. Try again or request a general explanation.",
+        },
+      });
+    }
+    const explanation = await explainSafetyFinding({
+      target,
+      results,
+      catalog,
+      evidence: labelEvidence,
+      profile: profileResult?.data ?? null,
+      signal: request.signal,
+    });
+    const [latestList, latestProfile] = await Promise.all([
+      getMedicationList(supabase, userId),
+      explain.useProfile ? getPatientProfile(supabase, userId) : null,
+    ]);
+    if (!latestList.confirmedAt || latestList.snapshot !== snapshot)
+      return changedList();
+    if (
+      latestProfile &&
+      (latestProfile.error ||
+        latestProfile.data?.version !== profileResult?.data?.version)
+    ) {
+      return json({
+        ...result,
+        explanation: {
+          ...explanationUnavailable(false),
+          text: "Could not verify that your saved profile is current. Request the explanation again.",
+        },
+      });
+    }
+    return json({ ...result, explanation });
   } catch {
     return json(
       { error: "Could not check your medicines right now. Try again." },

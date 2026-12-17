@@ -1,7 +1,7 @@
 {
   "$schema": "https://turborepo.dev/schema.json",
   "ui": "tui",
-  "globalPassThroughEnv": ["OPENFDA_API_KEY"],
+  "globalPassThroughEnv": ["OPENFDA_API_KEY", "OPENAI_SAFETY_MODEL"],
   "tasks": {
     "build": {
       "dependsOn": ["^build"],

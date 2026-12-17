@@ -7,6 +7,7 @@ import type {
   DoseFinding,
   SafetyResults,
 } from "@/lib/safety/types";
+import { ExplainFinding, type ExplanationOptions } from "./safety-explanation";
 
 const unknownPatient: DoseContext = {
   isAdult: null,
@@ -96,7 +97,13 @@ function DoseAnswers({
   );
 }
 
-function DoseResult({ dose }: { dose: DoseFinding }) {
+function DoseResult({
+  dose,
+  options,
+}: {
+  dose: DoseFinding;
+  options: ExplanationOptions;
+}) {
   const aboveReference = dose.outcome === "above_label_reference";
   return (
     <li className="grid gap-1 rounded-lg border p-3">
@@ -129,11 +136,65 @@ function DoseResult({ dose }: { dose: DoseFinding }) {
           Product label{dose.sourceSection ? ` (${dose.sourceSection})` : ""}
         </a>
       </p>
+      <ExplainFinding
+        options={options}
+        target={{ kind: "dose", ingredient: dose.ingredient }}
+      />
     </li>
   );
 }
 
-function Results({ results }: { results: SafetyResults }) {
+function DoseEvidencePicker({
+  ingredients,
+  options,
+}: {
+  ingredients: string[];
+  options: ExplanationOptions;
+}) {
+  const [selected, setSelected] = useState(ingredients[0] ?? "");
+  return (
+    <div className="grid justify-items-start gap-2 rounded-lg border p-3">
+      <p>
+        Couldn’t assess · No applicable dose rule for {ingredients.join(", ")}.
+      </p>
+      {ingredients.length > 1 && (
+        <label className="flex flex-wrap items-center gap-2">
+          Ingredient to review
+          <select
+            value={selected}
+            onChange={(event) => setSelected(event.target.value)}
+            className="max-w-full rounded-md border border-input bg-background p-2"
+          >
+            {ingredients.map((ingredient) => (
+              <option key={ingredient}>{ingredient}</option>
+            ))}
+          </select>
+        </label>
+      )}
+      <ExplainFinding
+        key={selected}
+        options={options}
+        target={{ kind: "dose", ingredient: selected }}
+      />
+    </div>
+  );
+}
+
+function Results({
+  results,
+  snapshot,
+  patient,
+}: {
+  results: SafetyResults;
+  snapshot: string;
+  patient: DoseContext;
+}) {
+  const [useProfile, setUseProfile] = useState(false);
+  const options = { snapshot, patient, useProfile };
+  const hasFindings =
+    results.interactions.length > 0 ||
+    results.doses.length > 0 ||
+    results.ingredientsWithoutDoseRule.length > 0;
   const hasGaps =
     results.incompleteMedicines.length > 0 ||
     results.notSureCount > 0 ||
@@ -167,6 +228,24 @@ function Results({ results }: { results: SafetyResults }) {
               {results.pendingPhotoCount}
             </p>
           )}
+        </div>
+      )}
+      {hasFindings && (
+        <div className="grid gap-1 rounded-lg border p-3">
+          <label className="flex items-start gap-2 font-medium">
+            <input
+              type="checkbox"
+              checked={useProfile}
+              onChange={(event) => setUseProfile(event.target.checked)}
+              aria-describedby="safety-explanation-privacy"
+              className="mt-0.5 size-4 accent-teal-700"
+            />
+            Use my saved health profile for explanations
+          </label>
+          <p id="safety-explanation-privacy" className="text-muted-foreground">
+            Explanations use OpenAI. Selecting this includes structured health
+            factors from your saved profile when you request an explanation.
+          </p>
         </div>
       )}
 
@@ -232,6 +311,11 @@ function Results({ results }: { results: SafetyResults }) {
                       </a>
                     </p>
                   )}
+                  <ExplainFinding
+                    key={String(useProfile)}
+                    options={options}
+                    target={{ kind: "interaction", ingredients }}
+                  />
                 </li>
               ),
             )}
@@ -250,15 +334,20 @@ function Results({ results }: { results: SafetyResults }) {
         {results.doses.length > 0 && (
           <ul className="grid gap-2">
             {results.doses.map((dose) => (
-              <DoseResult key={dose.ingredient} dose={dose} />
+              <DoseResult
+                key={`${dose.ingredient}/${useProfile}`}
+                dose={dose}
+                options={options}
+              />
             ))}
           </ul>
         )}
         {results.ingredientsWithoutDoseRule.length > 0 && (
-          <p>
-            Couldn’t assess · No applicable dose rule for{" "}
-            {results.ingredientsWithoutDoseRule.join(", ")}.
-          </p>
+          <DoseEvidencePicker
+            key={String(useProfile)}
+            ingredients={results.ingredientsWithoutDoseRule}
+            options={options}
+          />
         )}
         {results.doses.length === 0 &&
           results.ingredientsWithoutDoseRule.length === 0 && (
@@ -367,7 +456,9 @@ export function SafetyCheck({
           {error}
         </p>
       )}
-      {canCheck && results && <Results results={results} />}
+      {canCheck && results && (
+        <Results results={results} snapshot={snapshot} patient={patient} />
+      )}
     </section>
   );
 }

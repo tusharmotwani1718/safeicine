@@ -86,3 +86,15 @@ export type SafetyResults = {
   doses: DoseFinding[];
   ingredientsWithoutDoseRule: string[];
 };
+
+export type EvidenceTarget =
+  | { kind: "interaction"; ingredients: [string, string] }
+  | { kind: "dose"; ingredient: string };
+
+export type SafetyExplanation = {
+  status: "explained" | "insufficient_evidence" | "unavailable";
+  text: string;
+  profileContext: string | null;
+  profileIncluded: boolean;
+  sources: { title: string; section: string | null; url: string }[];
+};

@@ -47,13 +47,15 @@ For an existing project, apply only the missing migrations in numerical order. M
 
 ## Test the web workflow
 
-On the signed-in dashboard, open **Patient profile** to enter and save the optional health questionnaire. Reopen it to check that your answers were retained. The profile is available for later personalised safety checks.
+On the signed-in dashboard, open **Patient profile** to enter and save the optional health questionnaire. Reopen it to check that your answers were retained.
 
 1. On the signed-in dashboard, choose one or more synthetic prescription photos and click **Save photos**. Use JPEG, PNG, or WebP files up to 6 MB each. Reopen the batch under **Saved uploads**.
 2. Click **Extract details**. OpenAI transcribes each photo. Compare the output with the photo, correct any errors, and select **Find catalog matches**. Confirm the matching product and the written name, strength, quantity per dose, and frequency separately. Choose **Not sure** for uncertain fields. Click **Save review**. Editing a verified value clears its confirmation. Editing the name, strength, or dosage form also clears the catalog match.
 3. Open **Current medicines**, set the status for each prescription medicine, and use **Add a medicine** for any other medicines. Select **Confirm current list**. Changes to medicines or their status reopen the list for confirmation.
 4. Click **Check medication safety**. Use [the synthetic demo cases](demo/safety-cases.json) to check expected duplicate ingredients, interactions, and dose findings. For the paracetamol case, enter **Yes** for age 18 or older and **No** for the question about liver or kidney problems or a lower clinician-set limit, then rerun the check.
 5. Open **View daily schedule** from the confirmed Current medicines list. The [dedicated schedule page](http://localhost:3001/dashboard/schedule) shows all medicines marked Taking, including entries that still need review. For an interval such as `every 8 hours`, enter a **Confirmed start time** and click **Show times**. Click **Listen in Hindi**, then **Stop audio**. Playback requires an [on-device Hindi voice](https://developer.mozilla.org/en-US/docs/Web/API/SpeechSynthesisVoice/localService).
+
+To review the evidence behind an interaction or dose finding, click **Explain finding** within the safety results. Select **Use my saved health profile for explanations** first to include relevant context from the questionnaire. The Paracetamol and Apixaban interaction demo cases exercise the dose and interaction flows.
 
 ## Medication safety evidence
 
@@ -62,6 +64,10 @@ The signed-in `POST /api/medications/safety` endpoint accepts an optional `evide
 The response adds U.S. label references with DailyMed links, label versions and selected passages. An interaction passage names the other ingredient and requires review to determine what the label says about the combination. Dose passages require review for the specific product, indication and patient. The evidence status describes lookup coverage. The existing safety findings remain in effect. [openFDA drug labeling](https://open.fda.gov/apis/drug/label/)
 
 The lookup sends individual catalog ingredient names to openFDA and filters for the other ingredient locally. Set the optional server-side `OPENFDA_API_KEY` in `apps/web/.env.local` for higher request quotas. [openFDA API limits](https://open.fda.gov/apis/authentication/)
+
+For an explanation, add `"explain": { "useProfile": false }` to the same evidence request. Set `useProfile` to true only when the patient selects it. The server sends the catalog finding and source passages to OpenAI. With the patient’s selection, it also includes confirmed health factors such as kidney disease or a broad age group. The request excludes account identifiers, photos, free-text profile answers and lab measurements. The Responses API request uses `store: false`. Set `OPENAI_SAFETY_MODEL` to override the default `gpt-5.4-mini` using a model that supports Structured Outputs. [OpenAI data controls](https://developers.openai.com/api/docs/guides/your-data)
+
+The app validates the model’s source selection and renders predefined explanation text. Missing or conflicting evidence leaves the catalog flag in place and directs the patient to a doctor or pharmacist. The dose checker uses the existing applicable product-label rules for numeric comparisons. U.S. product labels are reference material for review. [openFDA drug labeling](https://open.fda.gov/apis/drug/label/)
 
 ## Workspace commands
 

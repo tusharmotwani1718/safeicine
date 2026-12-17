@@ -78,7 +78,7 @@ type LabelEvidence = {
   passages: LabelPassage[];
 };
 
-type EvidenceResult = {
+export type EvidenceResult = {
   provider: "openFDA";
   jurisdiction: "US";
   applicability: "requires_review";
@@ -98,6 +98,14 @@ function ingredientNames(ingredient: string) {
     if (name === alternative) return [name, canonical].sort();
   }
   return ingredientName.test(name) ? [name] : [];
+}
+
+export function mentionsIngredient(text: string, ingredient: string) {
+  const names = ingredientNames(ingredient);
+  return (
+    names.length > 0 &&
+    new RegExp(`\\b(?:${names.join("|")})\\b`, "i").test(text)
+  );
 }
 
 async function findLabels(names: string[]): Promise<Label[] | null> {
