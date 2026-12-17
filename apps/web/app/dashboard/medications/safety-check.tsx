@@ -220,7 +220,7 @@ function Results({ results }: { results: SafetyResults }) {
                   <p>{medicines.join(", ")}</p>
                   <p>
                     {reason ??
-                      "An explanation for this catalog interaction is unavailable."}
+                      "The catalog flags this combination for review. Ask your doctor or pharmacist before taking these medicines together."}
                   </p>
                   {source && (
                     <p>

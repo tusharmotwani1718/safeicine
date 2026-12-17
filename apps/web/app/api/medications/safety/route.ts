@@ -4,14 +4,28 @@ import type { MedicationList } from "@/lib/medications/types";
 import { getPrescriptionSession } from "@/lib/prescriptions/batches";
 import { isSameOrigin } from "@/lib/prescriptions/requests";
 import { runSafetyChecks } from "@/lib/safety/engine";
+import {
+  retrieveDoseEvidence,
+  retrieveInteractionEvidence,
+} from "@/lib/safety/label-evidence";
 import type { SafetyCatalog, SafetyMedicine } from "@/lib/safety/types";
 
+const ingredientName = z.string().trim().min(1).max(120);
 const checkRequest = z.strictObject({
   snapshot: z.string().regex(/^[a-f0-9]{64}$/),
   patient: z.strictObject({
     isAdult: z.boolean().nullable(),
     needsIndividualLimit: z.boolean().nullable(),
   }),
+  evidence: z
+    .discriminatedUnion("kind", [
+      z.strictObject({
+        kind: z.literal("interaction"),
+        ingredients: z.tuple([ingredientName, ingredientName]),
+      }),
+      z.strictObject({ kind: z.literal("dose"), ingredient: ingredientName }),
+    ])
+    .optional(),
 });
 
 function json(body: object, status = 200) {
@@ -83,7 +97,7 @@ export async function POST(request: Request) {
   if (!parsed.success)
     return json({ error: "Could not read the safety check request." }, 400);
 
-  const { snapshot, patient } = parsed.data;
+  const { snapshot, patient, evidence } = parsed.data;
   const { supabase, userId } = session;
   try {
     const list = await getMedicationList(supabase, userId);
@@ -123,12 +137,57 @@ export async function POST(request: Request) {
         return changedList();
     }
 
-    return json(
-      runSafetyChecks(taking, catalog, patient, {
-        notSureCount: list.notSureCount,
-        pendingPhotoCount: list.pendingPhotoCount,
-      }),
-    );
+    const results = runSafetyChecks(taking, catalog, patient, {
+      notSureCount: list.notSureCount,
+      pendingPhotoCount: list.pendingPhotoCount,
+    });
+    if (!evidence) return json(results);
+
+    // Use only verified catalog data to make public label queries.
+    let labelEvidence;
+    if (evidence.kind === "interaction") {
+      const [first, second] = evidence.ingredients;
+      const interaction = results.interactions.find(
+        ({ ingredients: [a, b] }) =>
+          (a === first && b === second) || (a === second && b === first),
+      );
+      if (!interaction)
+        return json(
+          { error: "Choose an interaction from your safety check." },
+          400,
+        );
+      labelEvidence = await retrieveInteractionEvidence(
+        interaction.ingredients,
+      );
+    } else {
+      const products = catalog.products.filter(({ ingredients }) =>
+        ingredients.some(
+          ({ id, name }) => id !== null && name === evidence.ingredient,
+        ),
+      );
+      if (!products.length)
+        return json(
+          {
+            error:
+              "Choose an identified ingredient from your current medicines.",
+          },
+          400,
+        );
+      const route = products[0]?.route ?? null;
+      const sharedRoute = products.every((product) => product.route === route)
+        ? route
+        : null;
+      labelEvidence = await retrieveDoseEvidence(
+        evidence.ingredient,
+        sharedRoute,
+      );
+    }
+
+    const current = await getMedicationList(supabase, userId);
+    if (!current.confirmedAt || current.snapshot !== snapshot)
+      return changedList();
+
+    return json({ ...results, evidence: { ...evidence, ...labelEvidence } });
   } catch {
     return json(
       { error: "Could not check your medicines right now. Try again." },

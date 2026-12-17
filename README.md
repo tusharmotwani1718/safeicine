@@ -55,9 +55,17 @@ On the signed-in dashboard, open **Patient profile** to enter and save the optio
 4. Click **Check medication safety**. Use [the synthetic demo cases](demo/safety-cases.json) to check expected duplicate ingredients, interactions, and dose findings. For the paracetamol case, enter **Yes** for age 18 or older and **No** for the question about liver or kidney problems or a lower clinician-set limit, then rerun the check.
 5. Open **View daily schedule** from the confirmed Current medicines list. The [dedicated schedule page](http://localhost:3001/dashboard/schedule) shows all medicines marked Taking, including entries that still need review. For an interval such as `every 8 hours`, enter a **Confirmed start time** and click **Show times**. Click **Listen in Hindi**, then **Stop audio**. Playback requires an [on-device Hindi voice](https://developer.mozilla.org/en-US/docs/Web/API/SpeechSynthesisVoice/localService).
 
+## Medication safety evidence
+
+The signed-in `POST /api/medications/safety` endpoint accepts an optional `evidence` field alongside its existing `snapshot` and `patient` fields. Request one catalog interaction using `{ "kind": "interaction", "ingredients": ["Apixaban", "Rifampicin"] }` or one identified ingredient using `{ "kind": "dose", "ingredient": "Paracetamol" }`. Use the ingredient names from the safety check or medicine catalog. The requested finding must belong to the confirmed current list.
+
+The response adds U.S. label references with DailyMed links, label versions and selected passages. An interaction passage names the other ingredient and requires review to determine what the label says about the combination. Dose passages require review for the specific product, indication and patient. The evidence status describes lookup coverage. The existing safety findings remain in effect. [openFDA drug labeling](https://open.fda.gov/apis/drug/label/)
+
+The lookup sends individual catalog ingredient names to openFDA and filters for the other ingredient locally. Set the optional server-side `OPENFDA_API_KEY` in `apps/web/.env.local` for higher request quotas. [openFDA API limits](https://open.fda.gov/apis/authentication/)
+
 ## Workspace commands
 
-Run `bun run build`, `bun run lint`, or `bun run check-types` from the root to check all workspaces. Run `bun test apps/web/lib/medications apps/web/lib/profile` for the schedule, Hindi read-out, and profile validation tests.
+Run `bun run build`, `bun run lint`, or `bun run check-types` from the root to check all workspaces. Run `bun test apps/web/lib/medications apps/web/lib/profile apps/web/lib/safety` for the schedule, Hindi read-out, profile validation, and label evidence tests.
 
 Add a shadcn component from either app. The CLI puts shared components in `packages/ui/src/components`. See the [shadcn monorepo guide](https://ui.shadcn.com/docs/monorepo).
 
