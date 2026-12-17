@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, type FormEvent } from "react";
+import { Fragment, useId, useRef, useState, type FormEvent } from "react";
 import {
   contextLabels,
   medicineLabels,
@@ -35,6 +35,30 @@ function cleanValues<K extends string>(values: Record<K, string | null>) {
 }
 
 type ReviewChoice = FieldDecision["status"] | "needs_review";
+
+const verificationFields = (
+  Object.keys(medicineLabels) as (keyof ReviewMedicine)[]
+).filter(isVerificationField);
+
+function reviewStatus(decisions: MedicineVerification) {
+  const statuses = verificationFields.map(
+    (key) => decisions.fields[key]?.status,
+  );
+  if (statuses.some((status) => !status) || !decisions.catalog) {
+    return {
+      label: "Needs review",
+      className:
+        "bg-amber-50 text-amber-950 dark:bg-amber-950/40 dark:text-amber-200",
+    };
+  }
+  if (
+    statuses.some((status) => status === "not_sure") ||
+    decisions.catalog.status === "not_sure"
+  ) {
+    return { label: "Not sure", className: "bg-muted text-foreground/75" };
+  }
+  return { label: "Confirmed", className: "bg-primary/25 text-foreground" };
+}
 
 function ReviewFields<const K extends string>({
   fields,
@@ -111,6 +135,8 @@ function PhotoReview({
   row: ExtractionRow;
   onSaved: (row: ExtractionRow) => void;
 }) {
+  const reviewId = useId();
+  const [expandedIndex, setExpandedIndex] = useState<number | null>(null);
   const [saving, setSaving] = useState(false);
   const [dirty, setDirty] = useState(false);
   const [error, setError] = useState("");
@@ -239,61 +265,230 @@ function PhotoReview({
   }
 
   return (
-    <form onSubmit={save} className="grid gap-5">
-      <fieldset disabled={saving} className="grid gap-5">
+    <form onSubmit={save} className="grid min-w-0 gap-5">
+      <fieldset disabled={saving} className="grid min-w-0 gap-5">
         <legend className="sr-only">
           Review extracted prescription details
         </legend>
         <p className="text-sm text-muted-foreground">
-          Compare the written details with the photo. Confirm the fields you can
-          verify, choose Not sure for the others, then save your review.
+          Open a medicine to review its written details and catalog match.
+          Confirm the fields you can verify, choose Not sure for the others,
+          then save your review.
         </p>
-        <ReviewFields
-          fields={result.context}
-          labels={contextLabels}
-          values={draft.context}
-          onEdit={(key, value) => {
-            setDraft({ ...draft, context: { ...draft.context, [key]: value } });
-            markChanged();
-          }}
-        />
-        {result.medicines.map(({ fields, rawLine, sourceLine }, index) => {
-          const values = draft.medicines[index];
-          if (!values) return null;
-          const normalized = cleanValues(values);
-          const decisions = currentVerification(
-            normalized,
-            verification[index],
-          );
-          return (
-            <section
-              key={index}
-              className="grid gap-3 border-t border-input pt-4"
-            >
-              <h4 className="font-semibold">Medicine {index + 1}</h4>
-              {rawLine && (
-                <p className="whitespace-pre-wrap text-sm text-muted-foreground">
-                  {sourceLine ? `Line ${sourceLine} · ` : ""}
-                  {rawLine}
-                </p>
-              )}
-              <ReviewFields
-                fields={fields}
-                labels={medicineLabels}
-                values={values}
-                decisions={decisions.fields}
-                onEdit={(key, value) => editMedicine(index, key, value)}
-                onDecision={(key, choice) => verifyField(index, key, choice)}
-              />
-              <MedicineCandidates
-                values={normalized}
-                searchName={catalogSearchName(normalized, fields.name)}
-                choice={decisions.catalog}
-                onChoice={(choice) => verifyCatalog(index, choice)}
-              />
-            </section>
-          );
-        })}
+        <details className="rounded-xl border border-border bg-card px-4 py-3">
+          <summary className="cursor-pointer text-sm font-semibold">
+            Prescription information
+            {(draft.context.hospital || draft.context.prescriptionDate) && (
+              <span className="ml-2 font-normal text-foreground/65">
+                ·{" "}
+                {[draft.context.hospital, draft.context.prescriptionDate]
+                  .filter(Boolean)
+                  .join(" · ")}
+              </span>
+            )}
+          </summary>
+          <div className="mt-4 border-t border-border pt-4">
+            <ReviewFields
+              fields={result.context}
+              labels={contextLabels}
+              values={draft.context}
+              onEdit={(key, value) => {
+                setDraft({
+                  ...draft,
+                  context: { ...draft.context, [key]: value },
+                });
+                markChanged();
+              }}
+            />
+          </div>
+        </details>
+        {result.medicines.length > 0 && (
+          <div className="overflow-hidden rounded-xl border border-border bg-card">
+            <table className="w-full table-fixed text-left text-sm">
+              <caption className="sr-only">
+                Extracted medicines from photo {row.position}
+              </caption>
+              <thead className="border-b border-border bg-muted/55 text-xs text-foreground/70">
+                <tr>
+                  <th
+                    scope="col"
+                    className="w-[62%] px-3 py-3 font-medium md:w-[31%] md:px-4"
+                  >
+                    Medicine
+                  </th>
+                  <th
+                    scope="col"
+                    className="hidden w-[15%] px-3 py-3 font-medium md:table-cell"
+                  >
+                    Strength
+                  </th>
+                  <th
+                    scope="col"
+                    className="hidden w-[15%] px-3 py-3 font-medium md:table-cell"
+                  >
+                    Per dose
+                  </th>
+                  <th
+                    scope="col"
+                    className="hidden w-[19%] px-3 py-3 font-medium md:table-cell"
+                  >
+                    Frequency
+                  </th>
+                  <th
+                    scope="col"
+                    className="w-[38%] px-3 py-3 font-medium md:w-[20%] md:px-4"
+                  >
+                    Review
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {result.medicines.map(
+                  ({ fields, rawLine, sourceLine }, index) => {
+                    const values = draft.medicines[index];
+                    if (!values) return null;
+                    const normalized = cleanValues(values);
+                    const decisions = currentVerification(
+                      normalized,
+                      verification[index],
+                    );
+                    const name =
+                      normalized.name ??
+                      (fields.name.raw?.trim() || `Medicine ${index + 1}`);
+                    const otherInstructions = [
+                      normalized.duration,
+                      normalized.foodInstructions,
+                    ]
+                      .filter(Boolean)
+                      .join(" · ");
+                    const status = reviewStatus(decisions);
+                    const expanded = expandedIndex === index;
+                    const editorId = `${reviewId}-medicine-${index}`;
+                    const catalog = decisions.catalog;
+                    return (
+                      <Fragment key={index}>
+                        <tr className="border-b border-border/70 last:border-b-0 hover:bg-muted/30">
+                          <th
+                            scope="row"
+                            className="px-3 py-3 text-left align-middle font-normal break-words md:px-4"
+                          >
+                            <p className="font-semibold leading-snug">{name}</p>
+                            {normalized.dosageForm && (
+                              <p className="mt-1 text-xs leading-relaxed text-foreground/65">
+                                {normalized.dosageForm}
+                              </p>
+                            )}
+                            <div className="mt-1 grid gap-0.5 text-xs text-foreground/65 md:hidden">
+                              {normalized.strength && (
+                                <p>Strength · {normalized.strength}</p>
+                              )}
+                              {normalized.quantity && (
+                                <p>Dose · {normalized.quantity}</p>
+                              )}
+                              {normalized.frequency && (
+                                <p>Frequency · {normalized.frequency}</p>
+                              )}
+                              {otherInstructions && <p>{otherInstructions}</p>}
+                            </div>
+                            <p className="mt-1 text-xs leading-relaxed text-foreground/65">
+                              {catalog?.status === "confirmed"
+                                ? catalog.productName &&
+                                  catalog.productName !== normalized.name
+                                  ? `Catalog match · ${catalog.productName}`
+                                  : "Catalog match confirmed"
+                                : catalog?.status === "not_sure"
+                                  ? "Catalog match marked Not sure"
+                                  : "Catalog match needs review"}
+                            </p>
+                          </th>
+                          <td className="hidden px-3 py-3 align-middle break-words text-foreground/75 md:table-cell">
+                            {normalized.strength ?? "—"}
+                          </td>
+                          <td className="hidden px-3 py-3 align-middle break-words text-foreground/75 md:table-cell">
+                            {normalized.quantity ?? "—"}
+                          </td>
+                          <td className="hidden px-3 py-3 align-middle break-words text-foreground/75 md:table-cell">
+                            {normalized.frequency ?? "—"}
+                            {otherInstructions && (
+                              <p className="mt-1 text-xs leading-relaxed text-foreground/65">
+                                {otherInstructions}
+                              </p>
+                            )}
+                          </td>
+                          <td className="px-3 py-3 align-middle md:px-4">
+                            <div className="grid justify-items-start gap-1.5">
+                              <span
+                                className={`rounded-full px-2.5 py-1 text-xs font-medium ${status.className}`}
+                              >
+                                {status.label}
+                              </span>
+                              <button
+                                type="button"
+                                aria-label={
+                                  expanded
+                                    ? `Close review for ${name}`
+                                    : `Review ${name}`
+                                }
+                                aria-expanded={expanded}
+                                aria-controls={editorId}
+                                onClick={() =>
+                                  setExpandedIndex(expanded ? null : index)
+                                }
+                                className="rounded-md border border-border bg-background px-3 py-1.5 text-xs font-medium transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring"
+                              >
+                                {expanded ? "Close review" : "Review"}
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                        <tr
+                          id={editorId}
+                          hidden={!expanded}
+                          className="border-b border-border bg-muted/30"
+                        >
+                          <td colSpan={5} className="p-4">
+                            <div className="grid gap-4">
+                              <h4 className="font-semibold">Review {name}</h4>
+                              {rawLine && (
+                                <p className="whitespace-pre-wrap text-sm text-muted-foreground">
+                                  {sourceLine ? `Line ${sourceLine} · ` : ""}
+                                  {rawLine}
+                                </p>
+                              )}
+                              <ReviewFields
+                                fields={fields}
+                                labels={medicineLabels}
+                                values={values}
+                                decisions={decisions.fields}
+                                onEdit={(key, value) =>
+                                  editMedicine(index, key, value)
+                                }
+                                onDecision={(key, choice) =>
+                                  verifyField(index, key, choice)
+                                }
+                              />
+                              <MedicineCandidates
+                                values={normalized}
+                                searchName={catalogSearchName(
+                                  normalized,
+                                  fields.name,
+                                )}
+                                choice={decisions.catalog}
+                                onChoice={(choice) =>
+                                  verifyCatalog(index, choice)
+                                }
+                              />
+                            </div>
+                          </td>
+                        </tr>
+                      </Fragment>
+                    );
+                  },
+                )}
+              </tbody>
+            </table>
+          </div>
+        )}
         {result.medicines.length === 0 && (
           <p className="text-sm text-muted-foreground">
             No medicine lines were readable.
@@ -312,7 +507,7 @@ function PhotoReview({
         <div className="flex flex-wrap items-center gap-3">
           <button
             type="submit"
-            className="rounded-lg border border-input px-4 py-2 text-sm font-semibold hover:bg-muted disabled:opacity-60"
+            className="rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground enabled:hover:opacity-85 disabled:opacity-60"
           >
             {saving ? "Saving review…" : "Save review"}
           </button>
@@ -396,7 +591,7 @@ export function ExtractionPanel({
   return (
     <section
       aria-labelledby="extraction-title"
-      className="mt-8 border-t border-input pt-6"
+      className="border-t border-input pt-6 lg:border-t-0 lg:pt-0"
     >
       <h2 id="extraction-title" className="text-xl font-semibold">
         Prescription details

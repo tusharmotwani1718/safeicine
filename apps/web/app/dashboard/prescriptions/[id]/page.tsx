@@ -37,7 +37,7 @@ export default async function SavedPrescriptionPage({
     : null;
 
   return (
-    <main className="mx-auto max-w-3xl px-6 py-10 sm:py-14">
+    <main className="mx-auto max-w-7xl px-6 py-10 sm:py-14">
       <nav
         aria-label="Prescription navigation"
         className="flex flex-wrap gap-4 text-sm font-medium text-teal-800"
@@ -67,46 +67,50 @@ export default async function SavedPrescriptionPage({
           >
             {formatUploadDate(batch.created_at)}
           </time>
-          <ol className="mt-6 grid gap-4 sm:grid-cols-2">
-            {batch.photo_extensions.map((_, index) => {
-              const position = index + 1;
-              const imageUrl = `/api/prescriptions/${id}/photos/${position}`;
+          <div className="mt-6 grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,3fr)]">
+            <ol className="grid gap-4 sm:grid-cols-2 lg:sticky lg:top-6 lg:max-h-[calc(100dvh-3rem)] lg:grid-cols-1 lg:overflow-y-auto">
+              {batch.photo_extensions.map((_, index) => {
+                const position = index + 1;
+                const imageUrl = `/api/prescriptions/${id}/photos/${position}`;
 
-              return (
-                <li key={position}>
-                  <a
-                    href={imageUrl}
-                    className="block overflow-hidden rounded-xl border border-input focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-700"
-                  >
-                    <div className="relative aspect-[4/3] bg-muted">
-                      <Image
-                        src={imageUrl}
-                        alt={`Prescription photo ${position}`}
-                        fill
-                        unoptimized
-                        className="object-contain"
-                      />
-                    </div>
-                    <span className="block px-4 py-3 text-sm font-medium text-teal-800">
-                      Open photo {position}
-                    </span>
-                  </a>
-                </li>
-              );
-            })}
-          </ol>
-          {extractions?.data ? (
-            <ExtractionPanel
-              batchId={id}
-              photoCount={batch.photo_extensions.length}
-              initial={extractions.data}
-            />
-          ) : (
-            <p role="alert" className="mt-6 text-sm text-destructive">
-              Could not load prescription details. Refresh the page to try
-              again.
-            </p>
-          )}
+                return (
+                  <li key={position}>
+                    <a
+                      href={imageUrl}
+                      className="block overflow-hidden rounded-xl border border-input focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-700"
+                    >
+                      <div className="relative aspect-[4/3] bg-muted">
+                        <Image
+                          src={imageUrl}
+                          alt={`Prescription photo ${position}`}
+                          fill
+                          unoptimized
+                          className="object-contain"
+                        />
+                      </div>
+                      <span className="block px-4 py-3 text-sm font-medium text-teal-800">
+                        Open photo {position}
+                      </span>
+                    </a>
+                  </li>
+                );
+              })}
+            </ol>
+            <div className="min-w-0">
+              {extractions?.data ? (
+                <ExtractionPanel
+                  batchId={id}
+                  photoCount={batch.photo_extensions.length}
+                  initial={extractions.data}
+                />
+              ) : (
+                <p role="alert" className="mt-6 text-sm text-destructive">
+                  Could not load prescription details. Refresh the page to try
+                  again.
+                </p>
+              )}
+            </div>
+          </div>
         </>
       )}
     </main>
