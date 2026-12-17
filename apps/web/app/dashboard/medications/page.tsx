@@ -72,12 +72,20 @@ export default async function MedicationsPage() {
   return (
     <main className="mx-auto grid max-w-7xl gap-6 px-6 py-10 sm:py-14">
       <header>
-        <Link
-          href="/dashboard"
-          className="text-sm font-medium text-teal-800 underline underline-offset-4"
+        <nav
+          aria-label="Medicine navigation"
+          className="flex flex-wrap gap-4 text-sm font-medium text-teal-800"
         >
-          Back to prescriptions
-        </Link>
+          <Link href="/dashboard" className="underline underline-offset-4">
+            Back to prescriptions
+          </Link>
+          <Link
+            href="/dashboard/profile"
+            className="underline underline-offset-4"
+          >
+            Patient profile
+          </Link>
+        </nav>
         <h1 className="mt-4 text-3xl font-semibold tracking-tight">
           Current medicines
         </h1>

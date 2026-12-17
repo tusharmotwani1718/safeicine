@@ -4,7 +4,7 @@ Two Next.js App Router apps in a Bun Turborepo. Both use Tailwind CSS v4 and sha
 
 ## Local development
 
-Use Bun 1.4.5 or later and a Supabase project for Auth, Storage, and the medicine catalog. The extraction workflow also needs an OpenAI API key. If you already have a configured Supabase project with the catalog and migrations through `011`, you can connect to it from your local web app.
+Use Bun 1.4.5 or later and a Supabase project for Auth, Storage, and the medicine catalog. The extraction workflow also needs an OpenAI API key. If you already have a configured Supabase project with the catalog and migrations through `012`, you can connect to it from your local web app.
 
 1. Run `bun install` from the repository root.
 2. For a fresh checkout, copy [`apps/web/.env.example`](apps/web/.env.example) to `apps/web/.env.local`. Set `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` from the same Supabase project. Set `OPENAI_API_KEY` for prescription extraction. The optional `OPENAI_MODEL` overrides the default `gpt-5.4-mini` and must support image input and Structured Outputs.
@@ -37,15 +37,17 @@ Run the following from the repository root against an empty Supabase project. Th
   bun scripts/validate.ts
   psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -f scripts/ingest.sql
 
-  for migration in database/00[2-9]_*.sql database/01[01]_*.sql; do
+  for migration in database/00[2-9]_*.sql database/01[0-2]_*.sql; do
     psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -f "$migration"
   done
 )
 ```
 
-For an existing project, apply only the missing migrations in numerical order. Migration `009` standardizes ingredient aliases, `010` adds the demo dose reference and interaction explanations, and [`011`](database/011_safety_engine_catalog.sql) exposes the catalog data used by the safety check.
+For an existing project, apply only the missing migrations in numerical order. Migration `009` standardizes ingredient aliases, `010` adds the demo dose reference and interaction explanations, [`011`](database/011_safety_engine_catalog.sql) exposes the catalog data used by the safety check, and [`012`](database/012_patient_profiles.sql) adds the private patient health questionnaire.
 
 ## Test the web workflow
+
+On the signed-in dashboard, open **Patient profile** to enter and save the optional health questionnaire. Reopen it to check that your answers were retained. The profile is available for later personalised safety checks.
 
 1. On the signed-in dashboard, choose one or more synthetic prescription photos and click **Save photos**. Use JPEG, PNG, or WebP files up to 6 MB each. Reopen the batch under **Saved uploads**.
 2. Click **Extract details**. OpenAI transcribes each photo. Compare the output with the photo, correct any errors, and select **Find catalog matches**. Confirm the matching product and the written name, strength, quantity per dose, and frequency separately. Choose **Not sure** for uncertain fields. Click **Save review**. Editing a verified value clears its confirmation. Editing the name, strength, or dosage form also clears the catalog match.
@@ -55,7 +57,7 @@ For an existing project, apply only the missing migrations in numerical order. M
 
 ## Workspace commands
 
-Run `bun run build`, `bun run lint`, or `bun run check-types` from the root to check all workspaces. Run `bun test apps/web/lib/medications` for the schedule and Hindi read-out tests.
+Run `bun run build`, `bun run lint`, or `bun run check-types` from the root to check all workspaces. Run `bun test apps/web/lib/medications apps/web/lib/profile` for the schedule, Hindi read-out, and profile validation tests.
 
 Add a shadcn component from either app. The CLI puts shared components in `packages/ui/src/components`. See the [shadcn monorepo guide](https://ui.shadcn.com/docs/monorepo).
 
