@@ -4,6 +4,7 @@ import type { MedicationList } from "@/lib/medications/types";
 import { getPrescriptionSession } from "@/lib/prescriptions/batches";
 import { isSameOrigin } from "@/lib/prescriptions/requests";
 import { getPatientProfile } from "@/lib/profile/store";
+import { resolveDoseContext } from "@/lib/safety/dose-context";
 import { runSafetyChecks } from "@/lib/safety/engine";
 import {
   explainSafetyFinding,
@@ -13,7 +14,11 @@ import {
   retrieveDoseEvidence,
   retrieveInteractionEvidence,
 } from "@/lib/safety/label-evidence";
-import type { SafetyCatalog, SafetyMedicine } from "@/lib/safety/types";
+import type {
+  SafetyCatalog,
+  SafetyCheckResponse,
+  SafetyMedicine,
+} from "@/lib/safety/types";
 
 const ingredientName = z.string().trim().min(1).max(120);
 const checkRequest = z
@@ -46,6 +51,13 @@ function json(body: object, status = 200) {
 function changedList() {
   return json(
     { error: "Your current list changed. Refresh and confirm it again." },
+    409,
+  );
+}
+
+function changedProfile() {
+  return json(
+    { error: "Your saved profile changed. Run the safety check again." },
     409,
   );
 }
@@ -139,16 +151,36 @@ export async function POST(request: Request) {
       )
         throw new Error("Could not read safety catalog");
       catalog = data as SafetyCatalog;
-
-      const current = await getMedicationList(supabase, userId);
-      if (!current.confirmedAt || current.snapshot !== snapshot)
-        return changedList();
     }
 
-    const results = runSafetyChecks(taking, catalog, patient, {
+    const checkProfile = catalog.rules.length > 0;
+    const [checkedList, doseProfile] = await Promise.all([
+      productIds.length ? getMedicationList(supabase, userId) : list,
+      checkProfile
+        ? getPatientProfile(supabase, userId).catch(() => null)
+        : null,
+    ]);
+    if (!checkedList.confirmedAt || checkedList.snapshot !== snapshot)
+      return changedList();
+
+    const doseContextUnavailable =
+      checkProfile && (!doseProfile || Boolean(doseProfile.error));
+    const resolved = resolveDoseContext(
+      patient,
+      doseProfile?.data ?? null,
+      doseContextUnavailable,
+    );
+    const checked = runSafetyChecks(taking, catalog, resolved.patient, {
       notSureCount: list.notSureCount,
       pendingPhotoCount: list.pendingPhotoCount,
     });
+    const results: SafetyCheckResponse = {
+      ...checked,
+      doseReview:
+        checked.doses.length && !doseContextUnavailable
+          ? resolved.review
+          : null,
+    };
     if (!evidence) return json(results);
 
     // Use only verified catalog data to make public label queries.
@@ -193,15 +225,30 @@ export async function POST(request: Request) {
       );
     }
 
-    const current = await getMedicationList(supabase, userId);
+    const verifyDoseProfile = checkProfile && !doseContextUnavailable;
+    const [current, currentDoseProfile] = await Promise.all([
+      getMedicationList(supabase, userId),
+      verifyDoseProfile
+        ? getPatientProfile(supabase, userId).catch(() => null)
+        : null,
+    ]);
     if (!current.confirmedAt || current.snapshot !== snapshot)
       return changedList();
+    if (
+      verifyDoseProfile &&
+      (!currentDoseProfile ||
+        currentDoseProfile.error ||
+        currentDoseProfile.data?.version !== doseProfile?.data?.version)
+    )
+      return changedProfile();
 
     const result = { ...results, evidence: { ...evidence, ...labelEvidence } };
     if (!explain) return json(result);
 
     const profileResult = explain.useProfile
-      ? await getPatientProfile(supabase, userId).catch(() => null)
+      ? checkProfile
+        ? currentDoseProfile
+        : await getPatientProfile(supabase, userId).catch(() => null)
       : null;
     if (explain.useProfile && (!profileResult || profileResult.error)) {
       return json({
@@ -222,13 +269,23 @@ export async function POST(request: Request) {
     });
     const [latestList, latestProfile] = await Promise.all([
       getMedicationList(supabase, userId),
-      explain.useProfile ? getPatientProfile(supabase, userId) : null,
+      explain.useProfile || verifyDoseProfile
+        ? getPatientProfile(supabase, userId).catch(() => null)
+        : null,
     ]);
     if (!latestList.confirmedAt || latestList.snapshot !== snapshot)
       return changedList();
     if (
-      latestProfile &&
-      (latestProfile.error ||
+      verifyDoseProfile &&
+      (!latestProfile ||
+        latestProfile.error ||
+        latestProfile.data?.version !== doseProfile?.data?.version)
+    )
+      return changedProfile();
+    if (
+      explain.useProfile &&
+      (!latestProfile ||
+        latestProfile.error ||
         latestProfile.data?.version !== profileResult?.data?.version)
     ) {
       return json({

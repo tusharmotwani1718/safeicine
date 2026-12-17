@@ -1,6 +1,7 @@
 import { knownOralTabletExposure } from "./dose";
 import type {
   DoseContext,
+  DoseContextIssue,
   DoseFinding,
   InteractionSeverity,
   SafetyCatalog,
@@ -36,7 +37,7 @@ function productNames(products: Iterable<ProductUse>) {
 function productLabelDose(
   rule: SafetyDoseRule,
   ingredient: IngredientUse,
-  patient: DoseContext,
+  patient: DoseContext & { issue?: DoseContextIssue },
   incompleteList: boolean,
 ): DoseFinding {
   const finding = {
@@ -49,7 +50,12 @@ function productLabelDose(
 
   let issue: DoseFinding["issue"];
   let amountMg = 0;
-  if (patient.isAdult === false || patient.needsIndividualLimit === true) {
+  if (patient.issue) {
+    issue = patient.issue;
+  } else if (
+    patient.isAdult === false ||
+    patient.needsIndividualLimit === true
+  ) {
     issue = "outside_scope";
   } else if (incompleteList) {
     issue = "incomplete_list";
@@ -99,7 +105,7 @@ function productLabelDose(
 export function runSafetyChecks(
   taking: SafetyMedicine[],
   catalog: SafetyCatalog,
-  patient: DoseContext,
+  patient: DoseContext & { issue?: DoseContextIssue },
   gaps: ListGaps,
 ): SafetyResults {
   const catalogById = new Map(

@@ -1,11 +1,14 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import type {
   DoseContext,
   DoseFinding,
-  SafetyResults,
+  DoseQuestion,
+  DoseReview,
+  SafetyCheckResponse,
 } from "@/lib/safety/types";
 import { ExplainFinding, type ExplanationOptions } from "./safety-explanation";
 
@@ -16,14 +19,24 @@ const unknownPatient: DoseContext = {
 
 const doseIssues: Record<NonNullable<DoseFinding["issue"]>, string> = {
   applicability_unknown: "Confirm whether this adult label reference applies.",
+  applicability_conflict:
+    "Review the answer that differs from your saved profile, then run the check again.",
+  profile_unavailable:
+    "Could not read your saved profile. Run the check again to assess this dose.",
   outside_scope:
-    "The patient’s circumstances are outside the scope of this adult dose check.",
+    "This adult label reference requires an individual review. Ask your doctor or pharmacist which limit applies.",
   incomplete_list:
     "The current list is incomplete, so the total may be missing medicines.",
   uncertain_dose:
     "A medicine lacks a verified oral tablet strength, quantity, or daily frequency the checker can use.",
   repeated_product:
     "Review repeated entries for the same product before adding their doses.",
+};
+
+const doseQuestionLabels: Record<DoseQuestion, string> = {
+  isAdult: "Is the patient aged 18 or older?",
+  needsIndividualLimit:
+    "Does the patient have liver or kidney problems, or has a clinician set a medication or dose limit?",
 };
 
 const severityLabels = {
@@ -45,10 +58,14 @@ function DoseAnswers({
   patient,
   setPatient,
   disabled,
+  questions,
+  conflicts,
 }: {
   patient: DoseContext;
   setPatient: (patient: DoseContext) => void;
   disabled: boolean;
+  questions: DoseQuestion[];
+  conflicts: DoseReview["conflicts"];
 }) {
   return (
     <fieldset
@@ -58,41 +75,44 @@ function DoseAnswers({
       <legend className="px-1 text-sm font-semibold">
         Adult dose reference
       </legend>
-      <label className="grid gap-1 text-sm">
-        Is the patient aged 18 or older?
-        <select
-          value={answerValue(patient.isAdult)}
-          onChange={(event) =>
-            setPatient({
-              ...patient,
-              isAdult: optionalAnswer(event.target.value),
-            })
-          }
-          className="w-fit rounded-md border border-input bg-background p-2"
-        >
-          <option value="">Not sure</option>
-          <option value="yes">Yes</option>
-          <option value="no">No</option>
-        </select>
-      </label>
-      <label className="grid gap-1 text-sm">
-        Does the patient have liver or kidney problems, or has a clinician set a
-        lower paracetamol limit?
-        <select
-          value={answerValue(patient.needsIndividualLimit)}
-          onChange={(event) =>
-            setPatient({
-              ...patient,
-              needsIndividualLimit: optionalAnswer(event.target.value),
-            })
-          }
-          className="w-fit rounded-md border border-input bg-background p-2"
-        >
-          <option value="">Not sure</option>
-          <option value="yes">Yes</option>
-          <option value="no">No</option>
-        </select>
-      </label>
+      {conflicts.length > 0 && (
+        <p className="rounded-md bg-amber-50 p-2 text-sm text-amber-950">
+          An answer differs from your saved profile. Review it below or{" "}
+          <Link
+            href="/dashboard/profile"
+            className="font-medium underline underline-offset-4"
+          >
+            update your profile
+          </Link>
+          .
+        </p>
+      )}
+      {questions.map((key) => {
+        const conflict = conflicts.find(({ question }) => question === key);
+        return (
+          <label key={key} className="grid gap-1 text-sm">
+            {doseQuestionLabels[key]}
+            <select
+              value={answerValue(patient[key])}
+              onChange={(event) =>
+                setPatient({
+                  ...patient,
+                  [key]: optionalAnswer(event.target.value),
+                })
+              }
+              className="w-fit rounded-md border border-input bg-background p-2"
+            >
+              <option value="">
+                {conflict
+                  ? `Use saved answer (${conflict.savedAnswer ? "Yes" : "No"})`
+                  : "Not sure"}
+              </option>
+              <option value="yes">Yes</option>
+              <option value="no">No</option>
+            </select>
+          </label>
+        );
+      })}
     </fieldset>
   );
 }
@@ -156,6 +176,7 @@ function DoseEvidencePicker({
     <div className="grid justify-items-start gap-2 rounded-lg border p-3">
       <p>
         Couldn’t assess · No applicable dose rule for {ingredients.join(", ")}.
+        Ask a pharmacist to confirm the limit for your exact product.
       </p>
       {ingredients.length > 1 && (
         <label className="flex flex-wrap items-center gap-2">
@@ -185,7 +206,7 @@ function Results({
   snapshot,
   patient,
 }: {
-  results: SafetyResults;
+  results: SafetyCheckResponse;
   snapshot: string;
   patient: DoseContext;
 }) {
@@ -331,6 +352,18 @@ function Results({
         <h3 id="safety-doses" className="text-base font-semibold">
           24-hour dose
         </h3>
+        {results.doseReview?.usedSavedProfile && (
+          <p className="text-muted-foreground">
+            This dose check used answers from your{" "}
+            <Link
+              href="/dashboard/profile"
+              className="text-teal-800 underline underline-offset-4"
+            >
+              saved health profile
+            </Link>
+            .
+          </p>
+        )}
         {results.doses.length > 0 && (
           <ul className="grid gap-2">
             {results.doses.map((dose) => (
@@ -375,8 +408,9 @@ export function SafetyCheck({
 }) {
   const router = useRouter();
   const [patient, setPatient] = useState<DoseContext>(unknownPatient);
-  const [results, setResults] = useState<SafetyResults | null>(null);
-  const [showDoseAnswers, setShowDoseAnswers] = useState(false);
+  const [results, setResults] = useState<SafetyCheckResponse | null>(null);
+  const [questions, setQuestions] = useState<DoseQuestion[]>([]);
+  const [conflicts, setConflicts] = useState<DoseReview["conflicts"]>([]);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const canCheck = confirmed && takingCount > 0;
@@ -401,11 +435,23 @@ export function SafetyCheck({
         return;
       }
 
-      const next: SafetyResults = await response.json();
+      const next: SafetyCheckResponse = await response.json();
       setResults(next);
-      if (next.doses.some(({ issue }) => issue === "applicability_unknown")) {
-        setShowDoseAnswers(true);
-      }
+      const review = next.doseReview;
+      const needsAnswers = next.doses.some(
+        ({ issue }) => issue === "applicability_unknown",
+      );
+      setConflicts(review?.conflicts ?? []);
+      setQuestions(
+        review
+          ? [
+              ...review.questions.filter(
+                (key) => needsAnswers || patient[key] !== null,
+              ),
+              ...review.conflicts.map(({ question }) => question),
+            ]
+          : [],
+      );
     } catch {
       setError("Could not check your medicines. Try again.");
     } finally {
@@ -433,10 +479,12 @@ export function SafetyCheck({
         className="grid justify-items-start gap-3"
         aria-busy={pending}
       >
-        {canCheck && showDoseAnswers && (
+        {canCheck && questions.length > 0 && (
           <DoseAnswers
             disabled={pending}
             patient={patient}
+            questions={questions}
+            conflicts={conflicts}
             setPatient={(next) => {
               setPatient(next);
               setResults(null);

@@ -52,10 +52,18 @@ On the signed-in dashboard, open **Patient profile** to enter and save the optio
 1. On the signed-in dashboard, choose one or more synthetic prescription photos and click **Save photos**. Use JPEG, PNG, or WebP files up to 6 MB each. Reopen the batch under **Saved uploads**.
 2. Click **Extract details**. OpenAI transcribes each photo. Compare the output with the photo, correct any errors, and select **Find catalog matches**. Confirm the matching product and the written name, strength, quantity per dose, and frequency separately. Choose **Not sure** for uncertain fields. Click **Save review**. Editing a verified value clears its confirmation. Editing the name, strength, or dosage form also clears the catalog match.
 3. Open **Current medicines**, set the status for each prescription medicine, and use **Add a medicine** for any other medicines. Select **Confirm current list**. Changes to medicines or their status reopen the list for confirmation.
-4. Click **Check medication safety**. Use [the synthetic demo cases](demo/safety-cases.json) to check expected duplicate ingredients, interactions, and dose findings. For the paracetamol case, enter **Yes** for age 18 or older and **No** for the question about liver or kidney problems or a lower clinician-set limit, then rerun the check.
+4. Click **Check medication safety**. The adult dose check uses the saved age, liver and kidney answers, and clinician-set limits where available. Answer any follow-up questions and rerun the check. Use the [profile-aware demo walkthrough](#profile-aware-safety-demo) or the [original synthetic cases](demo/safety-cases.json) for sample results.
 5. Open **View daily schedule** from the confirmed Current medicines list. The [dedicated schedule page](http://localhost:3001/dashboard/schedule) shows all medicines marked Taking, including entries that still need review. For an interval such as `every 8 hours`, enter a **Confirmed start time** and click **Show times**. Click **Listen in Hindi**, then **Stop audio**. Playback requires an [on-device Hindi voice](https://developer.mozilla.org/en-US/docs/Web/API/SpeechSynthesisVoice/localService).
 
-To review the evidence behind an interaction or dose finding, click **Explain finding** within the safety results. Select **Use my saved health profile for explanations** first to include relevant context from the questionnaire. The Paracetamol and Apixaban interaction demo cases exercise the dose and interaction flows.
+To review the evidence behind an interaction or dose finding, click **Explain finding** within the safety results. Select **Use my saved health profile for explanations** first to include relevant context from the questionnaire. The dose check reads its applicability answers from the signed-in profile independently of this setting.
+
+### Profile-aware safety demo
+
+Use a fresh test account so unrelated medicine entries and pending prescription reviews stay out of the check. The amounts below are synthetic test inputs.
+
+1. **Applicable adult label.** Save age **45** and answer **No** for kidney disease, liver disease and clinician-set medication or dose limits. In **Current medicines**, use **Add a medicine** and confirm each exact catalog match. Set both medicines to **Taking**, with dosage form **Tablet** and quantity **1 tablet**. Enter **Dolo 650 Tablet**, strength **650 mg**, frequency **3 times daily**, and **Crocin Advance Tablet**, strength **500 mg**, frequency **5 times daily**. Click **Confirm current list**, then **Check medication safety**. Expect a duplicate Paracetamol finding and **Above the label reference**, with a test total of **4,450 mg in 24 hours** against the **4,000 mg** Crocin Advance adult label reference. The saved-profile notice appears without an age or health follow-up question. [Crocin Advance product leaflet](https://www.crocin.com/content/dam/cf-consumer-healthcare/panadol/en_in/adult/productshots/pdfs/Crocin-advance-Product-Info.pdf#page=1)
+2. **Individual review.** Keep those medicine entries and change **Kidney disease** to **Yes** in **Patient profile**. Save and run the safety check again. Expect the duplicate finding and **Couldn’t assess** with an individual-review message and the product label link in the 24-hour dose section.
+3. **Flag with insufficient evidence.** Set **Crocin Advance Tablet** to **Not taking**, leave **Dolo 650 Tablet** as **Taking**, and add **Cetzine Tablet** (**10 mg**, **Tablet**) as **Taking**. Select its exact catalog match. Reconfirm the list, run the safety check and click **Explain finding** for **Paracetamol + Cetirizine**. Expect **Severity unknown** and a warning to consult a doctor or pharmacist. If the label lookup finds no supporting passage, the explanation reports insufficient evidence and the flag stays visible. Public label coverage can change. [openFDA drug labeling](https://open.fda.gov/apis/drug/label/)
 
 ## Medication safety evidence
 
@@ -69,9 +77,11 @@ For an explanation, add `"explain": { "useProfile": false }` to the same evidenc
 
 The app validates the model’s source selection and renders predefined explanation text. Missing or conflicting evidence leaves the catalog flag in place and directs the patient to a doctor or pharmacist. The dose checker uses the existing applicable product-label rules for numeric comparisons. U.S. product labels are reference material for review. [openFDA drug labeling](https://open.fda.gov/apis/drug/label/)
 
+When the API evaluates a stored dose rule, it resolves the applicability answers against the signed-in profile. Missing saved answers can be confirmed with the request’s `patient` fields. Contradictory answers require review and a fresh check. A positive kidney, liver or clinician-set limit answer puts the patient outside this adult dose reference. Profile read failures withhold the numeric comparison.
+
 ## Workspace commands
 
-Run `bun run build`, `bun run lint`, or `bun run check-types` from the root to check all workspaces. Run `bun test apps/web/lib/medications apps/web/lib/profile apps/web/lib/safety` for the schedule, Hindi read-out, profile validation, and label evidence tests.
+Run `bun run build`, `bun run lint`, or `bun run check-types` from the root to check all workspaces. Run `bun test apps/web/lib/medications apps/web/lib/profile apps/web/lib/safety` for the schedule, Hindi read-out, profile validation, dose applicability, and label evidence tests.
 
 Add a shadcn component from either app. The CLI puts shared components in `packages/ui/src/components`. See the [shadcn monorepo guide](https://ui.shadcn.com/docs/monorepo).
 

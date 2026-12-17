@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
+import type { EvidenceResult } from "@/lib/safety/label-evidence";
 import type {
   DoseContext,
   EvidenceTarget,
@@ -24,10 +25,22 @@ export function ExplainFinding({
   const router = useRouter();
   const activeRequest = useRef<AbortController | null>(null);
   const [pending, setPending] = useState(false);
-  const [result, setResult] = useState<SafetyExplanation | null>(null);
+  const [result, setResult] = useState<{
+    explanation: SafetyExplanation;
+    evidence: EvidenceResult;
+  } | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => () => activeRequest.current?.abort(), []);
+
+  const explanation = result?.explanation;
+  const sources = explanation?.sources ?? [];
+  const doseReferences =
+    target.kind === "dose"
+      ? (result?.evidence.labels.filter(
+          ({ url }) => !sources.some((source) => source.url === url),
+        ) ?? [])
+      : [];
 
   async function explain() {
     if (activeRequest.current) return;
@@ -54,7 +67,7 @@ export function ExplainFinding({
         setError(body.error ?? "Could not load the explanation. Try again.");
         return;
       }
-      setResult(body.explanation);
+      setResult(body);
     } catch {
       if (!controller.signal.aborted)
         setError("Could not load the explanation. Try again.");
@@ -70,7 +83,7 @@ export function ExplainFinding({
       aria-live="polite"
       aria-busy={pending}
     >
-      {(!result || result.status === "unavailable") && (
+      {(!explanation || explanation.status === "unavailable") && (
         <button
           type="button"
           disabled={pending}
@@ -89,20 +102,20 @@ export function ExplainFinding({
           {error}
         </p>
       )}
-      {result && (
+      {explanation && (
         <div className="grid w-full gap-2 rounded-md bg-muted/50 p-3">
-          <p className="font-medium">{result.text}</p>
-          {result.profileContext && <p>{result.profileContext}</p>}
+          <p className="font-medium">{explanation.text}</p>
+          {explanation.profileContext && <p>{explanation.profileContext}</p>}
           {options.useProfile &&
-            !result.profileIncluded &&
-            result.status !== "unavailable" && (
+            !explanation.profileIncluded &&
+            explanation.status !== "unavailable" && (
               <p className="text-muted-foreground">
                 No saved health factors were included in this explanation.
               </p>
             )}
-          {result.sources.length > 0 && (
+          {sources.length > 0 && (
             <ul className="grid gap-1">
-              {result.sources.map(({ url, section, title }, index) => (
+              {sources.map(({ url, section, title }, index) => (
                 <li key={`${url}/${section}/${index}`}>
                   <a
                     href={url}
@@ -110,6 +123,21 @@ export function ExplainFinding({
                   >
                     {title}
                     {section ? ` · ${section}` : ""}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          )}
+          {doseReferences.length > 0 && (
+            <ul className="grid gap-1">
+              {doseReferences.map(({ product, setId, routes, url }) => (
+                <li key={setId}>
+                  <a
+                    href={url}
+                    className="text-teal-800 underline underline-offset-4"
+                  >
+                    {product} · U.S. product label (
+                    {routes.join(", ").toLowerCase()})
                   </a>
                 </li>
               ))}

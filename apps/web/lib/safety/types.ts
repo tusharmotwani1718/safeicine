@@ -52,12 +52,23 @@ export type DoseContext = {
   needsIndividualLimit: boolean | null;
 };
 
+export type DoseQuestion = keyof DoseContext;
+
+export type DoseReview = {
+  usedSavedProfile: boolean;
+  questions: DoseQuestion[];
+  conflicts: { question: DoseQuestion; savedAnswer: boolean }[];
+};
+
+export type DoseContextIssue = "applicability_conflict" | "profile_unavailable";
+
 export type DoseFinding = {
   ingredient: string;
   medicines: string[];
   outcome:
     "above_label_reference" | "within_label_reference" | "could_not_assess";
   issue?:
+    | DoseContextIssue
     | "applicability_unknown"
     | "outside_scope"
     | "incomplete_list"
@@ -85,6 +96,10 @@ export type SafetyResults = {
   }[];
   doses: DoseFinding[];
   ingredientsWithoutDoseRule: string[];
+};
+
+export type SafetyCheckResponse = SafetyResults & {
+  doseReview: DoseReview | null;
 };
 
 export type EvidenceTarget =
