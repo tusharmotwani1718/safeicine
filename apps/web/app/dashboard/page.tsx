@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Image from "next/image";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import {
@@ -34,13 +35,16 @@ export default async function DashboardPage({
   );
 
   return (
-    <main className="mx-auto max-w-3xl px-6 py-10 sm:py-14">
-      <header className="mb-8 flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
+    <main className="mx-auto max-w-7xl px-5 py-8 sm:px-8 sm:py-12 lg:px-12">
+      <header className="mb-8 flex flex-wrap items-start justify-between gap-x-4 gap-y-5">
         <div>
-          <Link href="/" className="font-semibold tracking-tight text-teal-800">
-            Safeicine
+          <Link
+            href="/"
+            className="font-serif text-2xl font-semibold tracking-[-0.055em]"
+          >
+            Safeicine<span className="text-emerald-600">.</span>
           </Link>
-          <h1 className="mt-2 text-3xl font-semibold tracking-tight">
+          <h1 className="mt-3 text-3xl font-semibold tracking-tight sm:text-4xl">
             Prescriptions
           </h1>
           {session.email && (
@@ -52,7 +56,7 @@ export default async function DashboardPage({
         <div className="flex flex-wrap items-start gap-3">
           <Link
             href="/dashboard/medications"
-            className="rounded-lg bg-teal-800 px-4 py-2 font-medium text-white hover:bg-teal-900"
+            className="rounded-lg bg-primary px-4 py-2 font-semibold text-primary-foreground transition-opacity hover:opacity-85"
           >
             Current medicines
           </Link>
@@ -62,19 +66,24 @@ export default async function DashboardPage({
 
       <section
         aria-labelledby="upload-title"
-        className="rounded-xl border border-input bg-card p-5 sm:p-6"
+        className="grid gap-5 rounded-2xl border border-border bg-primary/7 p-5 sm:p-6 lg:grid-cols-[minmax(0,1fr)_24rem] lg:items-center"
       >
-        <h2 id="upload-title" className="text-lg font-semibold">
-          Upload prescriptions
-        </h2>
-        <p className="mb-5 mt-1 text-sm text-muted-foreground">
-          Add one or more photos. JPEG, PNG, or WebP, up to 6 MB each.
-        </p>
+        <div>
+          <h2 id="upload-title" className="text-xl font-semibold">
+            Upload prescriptions
+          </h2>
+          <p className="mt-2 text-sm leading-relaxed text-foreground/65">
+            Add one or more photos. JPEG, PNG, or WebP, up to 6 MB each.
+          </p>
+        </div>
         <UploadForm />
       </section>
 
-      <section aria-labelledby="history-title" className="mt-8">
-        <h2 id="history-title" className="mb-3 text-lg font-semibold">
+      <section aria-labelledby="history-title" className="mt-10">
+        <h2
+          id="history-title"
+          className="mb-5 text-xl font-semibold tracking-tight"
+        >
           Saved uploads
         </h2>
         {error ? (
@@ -84,28 +93,48 @@ export default async function DashboardPage({
         ) : (
           <>
             {data.length ? (
-              <ul className="divide-y overflow-hidden rounded-xl border border-input">
+              <ul className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
                 {data.slice(0, PAGE_SIZE).map((batch) => (
                   <li key={batch.id}>
                     <Link
                       href={`/dashboard/prescriptions/${batch.id}`}
-                      className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 hover:bg-muted focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-teal-700"
+                      className="group block h-full rounded-2xl border border-border bg-card p-2.5 shadow-xs transition-shadow hover:shadow-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
                     >
-                      <time dateTime={batch.created_at} className="font-medium">
-                        {formatUploadDate(batch.created_at)}
-                      </time>
-                      <span className="text-sm text-muted-foreground">
-                        {batch.photo_extensions.length}{" "}
-                        {batch.photo_extensions.length === 1
-                          ? "photo"
-                          : "photos"}
-                      </span>
+                      <div className="relative aspect-[16/10] overflow-hidden rounded-xl border border-border/60 bg-muted">
+                        <Image
+                          src={`/api/prescriptions/${batch.id}/photos/1`}
+                          alt="First prescription photo"
+                          fill
+                          unoptimized
+                          className="object-cover object-top"
+                        />
+                        <span className="absolute bottom-3 right-3 rounded-full bg-card/95 px-3 py-1.5 text-xs font-medium text-card-foreground shadow-xs">
+                          {batch.photo_extensions.length}{" "}
+                          {batch.photo_extensions.length === 1
+                            ? "photo"
+                            : "photos"}
+                        </span>
+                      </div>
+                      <div className="flex items-center justify-between gap-3 px-3 py-4">
+                        <div className="min-w-0">
+                          <p className="text-sm text-foreground/60">Uploaded</p>
+                          <time
+                            dateTime={batch.created_at}
+                            className="mt-1 block text-base font-semibold leading-snug tracking-tight"
+                          >
+                            {formatUploadDate(batch.created_at)}
+                          </time>
+                        </div>
+                        <span className="shrink-0 rounded-full bg-primary/18 px-3 py-2 text-xs font-medium text-foreground transition-colors group-hover:bg-primary/40">
+                          View <span aria-hidden="true">↗</span>
+                        </span>
+                      </div>
                     </Link>
                   </li>
                 ))}
               </ul>
             ) : (
-              <p className="text-sm text-muted-foreground">
+              <p className="rounded-2xl border border-dashed border-border bg-card px-6 py-12 text-center text-sm text-muted-foreground">
                 {page === 1
                   ? "Your saved uploads will appear here."
                   : "No uploads on this page."}

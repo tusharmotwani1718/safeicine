@@ -11,7 +11,7 @@ import {
 
 const acceptedTypes = Object.values(PHOTO_TYPES).join(",");
 const pickerClass =
-  "cursor-pointer rounded-lg border border-input px-4 py-2.5 text-sm font-medium hover:bg-muted focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-teal-700";
+  "cursor-pointer rounded-lg border border-border bg-card px-4 py-2.5 text-sm font-medium hover:bg-muted focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-ring";
 
 export function UploadForm() {
   const router = useRouter();
@@ -179,7 +179,7 @@ export function UploadForm() {
           <button
             type="submit"
             disabled={!files.length}
-            className="rounded-lg bg-teal-800 px-4 py-2.5 font-medium text-white enabled:hover:bg-teal-900 disabled:opacity-50"
+            className="rounded-lg bg-primary px-4 py-2.5 font-semibold text-primary-foreground enabled:hover:opacity-85 disabled:opacity-50"
           >
             {pending
               ? uploadedCount === files.length
