@@ -15,7 +15,9 @@ const fontSans = Outfit({
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="en">
-      <body className={`${fontSans.variable} antialiased`}>{children}</body>
+      <body className={`${fontSans.variable} font-sans antialiased`}>
+        {children}
+      </body>
     </html>
   );
 }

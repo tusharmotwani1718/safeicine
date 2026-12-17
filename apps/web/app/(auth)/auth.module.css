@@ -1,0 +1,39 @@
+.shell {
+  background: linear-gradient(
+    135deg,
+    var(--background),
+    color-mix(in srgb, var(--primary) 28%, var(--background))
+  );
+}
+
+.illustrationPanel {
+  isolation: isolate;
+  background: linear-gradient(
+    155deg,
+    color-mix(in srgb, var(--card) 96%, var(--primary)),
+    color-mix(in srgb, var(--card) 76%, var(--primary))
+  );
+}
+
+@media (min-width: 64rem) {
+  .illustrationPanel::before {
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background-image:
+      linear-gradient(
+        to right,
+        color-mix(in srgb, var(--foreground) 4%, transparent) 1px,
+        transparent 1px
+      ),
+      linear-gradient(
+        to bottom,
+        color-mix(in srgb, var(--foreground) 4%, transparent) 1px,
+        transparent 1px
+      );
+    background-size: 4rem 4rem;
+    mask-image: linear-gradient(to bottom, transparent, #000 75%);
+    pointer-events: none;
+    content: "";
+  }
+}

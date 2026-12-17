@@ -72,7 +72,7 @@ export default async function Home() {
       >
         <h1
           id="hero-heading"
-          className="max-w-5xl font-serif text-[clamp(3rem,6.2vw,6rem)] font-medium leading-[1.02] tracking-[-0.055em] text-balance"
+          className="max-w-5xl font-sans text-[clamp(3rem,6.2vw,6rem)] font-medium leading-[1.02] tracking-[-0.045em] text-balance"
         >
           Your medicines,
           <br className="hidden sm:block" /> all in one place.
