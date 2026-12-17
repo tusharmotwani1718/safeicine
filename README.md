@@ -1,6 +1,6 @@
 # Safeicine
 
-Two Next.js App Router apps in a Bun Turborepo. Both use Tailwind CSS v4 and share a shadcn/ui theme in `packages/ui`.
+Two Next.js App Router apps in a Bun Turborepo. Both use Tailwind CSS v4 and share shadcn/ui components in `packages/ui`. Customize the web app's theme directly in `apps/web/app/globals.css`.
 
 ## Local development
 
