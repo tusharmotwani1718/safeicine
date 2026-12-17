@@ -37,9 +37,9 @@ export default async function DashboardPage({
     <main className="mx-auto max-w-3xl px-6 py-10 sm:py-14">
       <header className="mb-8 flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
         <div>
-          <p className="font-semibold tracking-tight text-teal-800">
+          <Link href="/" className="font-semibold tracking-tight text-teal-800">
             Safeicine
-          </p>
+          </Link>
           <h1 className="mt-2 text-3xl font-semibold tracking-tight">
             Prescriptions
           </h1>

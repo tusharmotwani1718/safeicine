@@ -1,0 +1,69 @@
+.hero {
+  background:
+    radial-gradient(
+      ellipse at 5% 94%,
+      color-mix(in srgb, var(--primary) 39%, transparent),
+      transparent 58%
+    ),
+    radial-gradient(
+      ellipse at 96% 90%,
+      color-mix(in srgb, var(--background) 48%, #eddfb9) 0%,
+      transparent 52%
+    ),
+    var(--background);
+}
+
+.hero::before {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background-image:
+    linear-gradient(
+      to right,
+      color-mix(in srgb, var(--foreground) 5%, transparent) 1px,
+      transparent 1px
+    ),
+    linear-gradient(
+      to bottom,
+      color-mix(in srgb, var(--foreground) 5%, transparent) 1px,
+      transparent 1px
+    );
+  background-position: center bottom;
+  background-size: 4.5rem 4.5rem;
+  mask-image: linear-gradient(to bottom, transparent 20%, #000 80%);
+  pointer-events: none;
+  content: "";
+}
+
+.feature {
+  border-color: color-mix(in srgb, var(--background) 85%, var(--foreground));
+  background: color-mix(in srgb, var(--card) 94%, var(--primary));
+  box-shadow: 0 16px 40px -24px rgb(15 59 36 / 22%);
+}
+
+.safety {
+  z-index: 1;
+  border-color: color-mix(in srgb, var(--background) 94%, white);
+  background: color-mix(in srgb, var(--card) 70%, var(--primary));
+}
+
+.schedule {
+  background: color-mix(in srgb, var(--card) 95%, #e9d8ae);
+}
+
+@media (min-width: 48rem) {
+  .prescriptions {
+    transform: translate(0.5rem, 0.6rem) rotate(-5deg);
+    transform-origin: 100% 100%;
+  }
+
+  .safety {
+    transform: translateY(-1.5rem);
+    min-height: 16rem;
+  }
+
+  .schedule {
+    transform: translate(-0.5rem, 0.6rem) rotate(5deg);
+    transform-origin: 0 100%;
+  }
+}

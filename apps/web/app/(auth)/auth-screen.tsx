@@ -16,9 +16,12 @@ export async function AuthScreen({ mode }: { mode: AuthMode }) {
   return (
     <main className="grid min-h-dvh place-items-center bg-teal-50/60 px-5 py-12">
       <div className="w-full max-w-sm">
-        <p className="mb-4 text-lg font-bold tracking-tight text-teal-900">
+        <Link
+          href="/"
+          className="mb-4 inline-block text-lg font-bold tracking-tight text-teal-900"
+        >
           Safeicine
-        </p>
+        </Link>
         <section className="rounded-2xl border border-teal-900/10 bg-card p-6 sm:p-8">
           <h1 className="mb-6 text-2xl font-semibold tracking-tight">
             {creatingAccount ? "Create your account" : "Sign in"}
