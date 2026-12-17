@@ -3,7 +3,6 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import type { ReactNode } from "react";
 import { getMedicationList } from "@/lib/medications/store";
-import { getDailySchedule } from "@/lib/medications/schedule";
 import {
   formatUploadDate,
   getPrescriptionSession,
@@ -14,7 +13,6 @@ import {
   MedicationRow,
 } from "./medication-controls";
 import { SafetyCheck } from "./safety-check";
-import { DailySchedule } from "./daily-schedule";
 
 export const metadata: Metadata = { title: "Current medicines | Safeicine" };
 
@@ -90,12 +88,13 @@ export default async function MedicationsPage() {
           आप अभी कौन-सी दवाएँ ले रहे हैं?
         </p>
         {list?.confirmedAt && list.takingCount > 0 && (
-          <a
-            href="#medicine-schedule"
+          <Link
+            href="/dashboard/schedule"
+            prefetch={false}
             className="mt-3 inline-block text-sm font-medium text-teal-800 underline underline-offset-4"
           >
             View daily schedule <span lang="hi">/ समय-सारणी देखें</span>
-          </a>
+          </Link>
         )}
       </header>
 
@@ -207,14 +206,17 @@ export default async function MedicationsPage() {
             confirmed={Boolean(list.confirmedAt)}
             takingCount={list.takingCount}
           />
-          <DailySchedule
-            key={list.snapshot}
-            schedule={getDailySchedule(list)}
-            hasTakingMedicines={list.takingCount > 0}
-            hasCoverageGaps={
-              list.notSureCount > 0 || list.pendingPhotoCount > 0
-            }
-          />
+          {list.confirmedAt && list.takingCount > 0 && (
+            <div className="flex justify-end">
+              <Link
+                href="/dashboard/schedule"
+                prefetch={false}
+                className="rounded-lg bg-primary px-5 py-3 text-sm font-semibold text-primary-foreground hover:opacity-85"
+              >
+                View daily schedule <span lang="hi">/ समय-सारणी देखें</span>
+              </Link>
+            </div>
+          )}
         </>
       )}
     </main>

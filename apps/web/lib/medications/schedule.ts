@@ -36,10 +36,26 @@ export type DailySchedule = {
   dailyCounts: (ScheduleMedicine & { count: number })[];
   intervals: (ScheduleMedicine & { hours: number })[];
   asNeeded: ScheduleMedicine[];
-  needsReview: (Pick<ScheduleInput, "id" | "name" | "reviewHref"> & {
+  needsReview: (Pick<
+    ScheduleInput,
+    "id" | "name" | "strength" | "quantity" | "reviewHref"
+  > & {
+    quantityHindi: string | null;
     reasons: ReviewReason[];
   })[];
 };
+
+export function getDayPartRows(schedule: DailySchedule) {
+  const medicines = new Map<string, ScheduleMedicine & { parts: DayPart[] }>();
+  for (const part of dayParts) {
+    for (const medicine of schedule.byDayPart[part]) {
+      const existing = medicines.get(medicine.id);
+      if (existing) existing.parts.push(part);
+      else medicines.set(medicine.id, { ...medicine, parts: [part] });
+    }
+  }
+  return [...medicines.values()];
+}
 
 function prescriptionInput(medicine: PrescriptionMedication): ScheduleInput {
   const { source, values, verification, rawName } = medicine;
@@ -100,7 +116,7 @@ export function getDailySchedule(list: MedicationList): DailySchedule | null {
         name: catalogName ?? values.name,
         nameConfirmed: true,
         strengthNeedsReview: false,
-        reviewHref: `#medicine-${id}`,
+        reviewHref: `/dashboard/medications#medicine-${id}`,
       })),
   ];
 
@@ -124,6 +140,9 @@ export function getDailySchedule(list: MedicationList): DailySchedule | null {
     const { id, name, strength, quantity, frequency, reviewHref } = medicine;
     const pattern = frequency ? parseMedicationFrequency(frequency) : null;
     const dose = quantity ? parseMedicationQuantity(quantity) : null;
+    const quantityHindi = dose
+      ? `${dose.writtenAmount} ${hindiQuantityUnits[dose.unit]}`
+      : null;
     const reasons: ReviewReason[] = [];
 
     if (!medicine.nameConfirmed) reasons.push("identity");
@@ -145,7 +164,15 @@ export function getDailySchedule(list: MedicationList): DailySchedule | null {
       reasons.push("slotQuantity");
     }
     if (reasons.length || !pattern || !quantity) {
-      result.needsReview.push({ id, name, reviewHref, reasons });
+      result.needsReview.push({
+        id,
+        name,
+        strength,
+        quantity,
+        quantityHindi,
+        reviewHref,
+        reasons,
+      });
       continue;
     }
 
@@ -154,9 +181,7 @@ export function getDailySchedule(list: MedicationList): DailySchedule | null {
       name,
       strength,
       quantity,
-      quantityHindi: dose
-        ? `${dose.writtenAmount} ${hindiQuantityUnits[dose.unit]}`
-        : null,
+      quantityHindi,
     };
     switch (pattern.kind) {
       case "slots":

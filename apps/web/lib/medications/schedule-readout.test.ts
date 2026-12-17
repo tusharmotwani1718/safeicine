@@ -33,6 +33,9 @@ describe("Hindi schedule read-out", () => {
         {
           id: "needs-review",
           name: "Unresolved Tablet",
+          strength: null,
+          quantity: null,
+          quantityHindi: null,
           reasons: ["frequency"],
           reviewHref: "",
         },

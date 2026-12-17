@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { previewIntervalTimes } from "./interval-times";
-import { getDailySchedule } from "./schedule";
+import { getDailySchedule, getDayPartRows } from "./schedule";
 import type {
   ManualMedication,
   MedicationList,
@@ -58,6 +58,9 @@ describe("daily medicine schedule", () => {
       "Current",
     ]);
     expect(schedule.byDayPart.afternoon).toEqual([]);
+    expect(
+      getDayPartRows(schedule).map(({ name, parts }) => ({ name, parts })),
+    ).toEqual([{ name: "Current", parts: ["morning", "night"] }]);
   });
 
   test("retains frequency, SOS and intervals without assigning clock times", () => {
@@ -84,6 +87,9 @@ describe("daily medicine schedule", () => {
       "Ambiguous",
       "Complex",
     ]);
+    expect(schedule.needsReview[0]?.reviewHref).toBe(
+      "/dashboard/medications#medicine-Ambiguous",
+    );
   });
 
   test("keeps conflicting slot quantities and repeated products out of the schedule", () => {
